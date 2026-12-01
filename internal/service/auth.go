@@ -9,9 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
-	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -36,10 +36,14 @@ var (
 	ErrInvalidInput              = errors.New("invalid registration input")
 	ErrNotFound                  = errors.New("user not found")
 	ErrInvalidRefresh            = repository.ErrInvalidRefreshToken
-	usernamePattern              = regexp.MustCompile(`^[a-zA-Z0-9_]{3,32}$`)
 )
 
 const (
+	// Account names are counted in Unicode code points so a Chinese name costs
+	// the same as a Latin one; the column is varchar(32), which also counts
+	// characters rather than bytes.
+	MinUsernameRunes      = 3
+	MaxUsernameRunes      = 32
 	MinPasswordCharacters = 6
 	MaxAvatarID           = 7
 	MaxIntroductionRunes  = 200
@@ -55,6 +59,28 @@ var allowedProfileGenders = map[string]struct{}{
 
 func IsValidAvatarID(avatarID int) bool {
 	return avatarID >= 0 && avatarID <= MaxAvatarID
+}
+
+// IsValidUsername reports whether name is an acceptable account name.
+//
+// Account names may be written in any script — Latin, Cyrillic, Arabic, CJK,
+// emoji, … — so a Chinese name such as 小飞鱼 is as valid as sky_rider, and the
+// same rule applies when the name is typed back in at login. The only limits
+// are the [MinUsernameRunes]–[MaxUsernameRunes] range and the absence of
+// control characters and Unicode line/paragraph separators, which would corrupt
+// log lines and single-line UI labels. Surrounding whitespace is stripped by
+// Register, so it never counts towards the limit.
+func IsValidUsername(name string) bool {
+	count := utf8.RuneCountInString(name)
+	if count < MinUsernameRunes || count > MaxUsernameRunes {
+		return false
+	}
+	for _, r := range name {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return false
+		}
+	}
+	return true
 }
 
 type AuthService struct {
@@ -83,8 +109,8 @@ func (s *AuthService) Register(ctx context.Context, username, email, password st
 	// The account name keeps the caller's casing; only lookups are case-insensitive.
 	username = strings.TrimSpace(username)
 	email = strings.ToLower(strings.TrimSpace(email))
-	if !usernamePattern.MatchString(username) {
-		return nil, fmt.Errorf("%w: username must be 3-32 letters, digits, or underscores", ErrInvalidInput)
+	if !IsValidUsername(username) {
+		return nil, fmt.Errorf("%w: username must be %d-%d characters in any language, without control characters", ErrInvalidInput, MinUsernameRunes, MaxUsernameRunes)
 	}
 	if strings.EqualFold(username, "beacon") {
 		return nil, ErrConflict

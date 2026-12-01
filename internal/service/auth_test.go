@@ -367,3 +367,55 @@ func TestAuthServiceRegisterLoginAndProfile(t *testing.T) {
 		t.Fatalf("profile id = %q, want %q", profile.ID, user.ID)
 	}
 }
+
+func TestRegisterAcceptsUsernamesInAnyLanguage(t *testing.T) {
+	repo := newMemoryUsers()
+	tokens := utils.NewTokenManager("0123456789abcdef0123456789abcdef", "test-issuer", time.Minute)
+	svc := NewAuthService(repo, tokens)
+	ctx := context.Background()
+
+	// Chinese, Cyrillic, Arabic, mixed-script and inner-space names are all
+	// valid account names, and each one can be typed back in at login.
+	names := []string{
+		"小飞鱼",
+		"飞行日记2026",
+		"Летун",
+		"طيار",
+		"pilot_小明",
+		"Sky Rider",
+		"放飞-梦想",
+	}
+	for _, name := range names {
+		user, err := svc.Register(ctx, name, "", "a-long-unique-passphrase")
+		if err != nil {
+			t.Fatalf("Register(%q) error = %v", name, err)
+		}
+		if user.Username != name {
+			t.Fatalf("registered username = %q, want %q", user.Username, name)
+		}
+		if _, err := svc.Login(ctx, name, "a-long-unique-passphrase"); err != nil {
+			t.Fatalf("Login(%q) error = %v", name, err)
+		}
+	}
+
+	trimmed, err := svc.Register(ctx, "  滑翔伞  ", "", "a-long-unique-passphrase")
+	if err != nil {
+		t.Fatalf("Register() with a padded username error = %v", err)
+	}
+	if trimmed.Username != "滑翔伞" {
+		t.Fatalf("padded username = %q, want the trimmed name", trimmed.Username)
+	}
+
+	invalid := []string{
+		"ab",
+		strings.Repeat("长", MaxUsernameRunes+1),
+		"飞\n鱼",
+		"飞\x00鱼",
+		"   ",
+	}
+	for _, name := range invalid {
+		if _, err := svc.Register(ctx, name, "", "a-long-unique-passphrase"); !errors.Is(err, ErrInvalidInput) {
+			t.Errorf("Register(%q) error = %v, want ErrInvalidInput", name, err)
+		}
+	}
+}
