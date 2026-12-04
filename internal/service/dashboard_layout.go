@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/parabeacon/server/internal/model"
@@ -34,6 +35,8 @@ const (
 
 	maxDashboardLayoutIDRunes   = 64
 	maxDashboardLayoutNameRunes = 60
+	// maxDashboardLayoutQueryRunes caps the listing search term.
+	maxDashboardLayoutQueryRunes = 60
 	maxDashboardPageIDRunes     = 128
 	maxDashboardTokenRunes      = 128
 	maxDashboardPageTitleRunes  = 256
@@ -50,11 +53,24 @@ const (
 type DashboardLayoutSummary struct {
 	ID         string    `json:"id"`
 	Name       string    `json:"name"`
+	Owner      string    `json:"owner"`
+	OwnerName  string    `json:"owner_name,omitempty"`
+	IsMine     bool      `json:"is_mine"`
+	LikeCount  int64     `json:"like_count"`
+	LikedByMe  bool      `json:"liked_by_me"`
 	GridSize   float64   `json:"grid_size"`
 	PageCount  int       `json:"page_count"`
 	PageTitles []string  `json:"page_titles"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// DashboardLayoutListOptions selects what a listing should return.
+type DashboardLayoutListOptions struct {
+	// AllUsers publishes every account's layouts instead of only the caller's.
+	AllUsers bool
+	// Query filters on owner username/display name, layout name and page text.
+	Query string
 }
 
 // DashboardLayoutDetail is a summary plus the portable bundle itself.
@@ -64,12 +80,17 @@ type DashboardLayoutDetail struct {
 }
 
 type DashboardLayoutRepository interface {
-	List(ctx context.Context, userID uuid.UUID) ([]model.DashboardLayout, error)
+	List(ctx context.Context, userID uuid.UUID, published bool, query string) ([]model.DashboardLayoutWithOwner, error)
 	Get(ctx context.Context, userID uuid.UUID, clientID string) (*model.DashboardLayout, error)
+	GetByOwner(ctx context.Context, owner, clientID string) (*model.DashboardLayout, error)
 	Count(ctx context.Context, userID uuid.UUID) (int64, error)
 	Save(ctx context.Context, layout model.DashboardLayout) error
 	Rename(ctx context.Context, userID uuid.UUID, clientID, name string) (bool, error)
 	Delete(ctx context.Context, userID uuid.UUID, clientID string) (bool, error)
+	Like(ctx context.Context, userID, ownerUserID uuid.UUID, clientID string) error
+	Unlike(ctx context.Context, userID, ownerUserID uuid.UUID, clientID string) error
+	DeleteLikes(ctx context.Context, ownerUserID uuid.UUID, clientID string) error
+	LikeStats(ctx context.Context, userID, ownerUserID uuid.UUID, clientID string) (int64, bool, error)
 }
 
 type DashboardLayoutService struct {
@@ -80,30 +101,61 @@ func NewDashboardLayoutService(layouts DashboardLayoutRepository) *DashboardLayo
 	return &DashboardLayoutService{layouts: layouts}
 }
 
-func (s *DashboardLayoutService) List(ctx context.Context, userID uuid.UUID) ([]DashboardLayoutSummary, error) {
+// List returns layout summaries: only the caller's layouts by default, or every
+// account's layouts (with the owner's username) when options.AllUsers is set.
+func (s *DashboardLayoutService) List(ctx context.Context, userID uuid.UUID, options DashboardLayoutListOptions) ([]DashboardLayoutSummary, error) {
 	if userID == uuid.Nil {
 		return nil, ErrInvalidDashboardLayout
 	}
-	stored, err := s.layouts.List(ctx, userID)
+	query, ok := normalizeDashboardLayoutQuery(options.Query)
+	if !ok {
+		return nil, ErrInvalidDashboardLayout
+	}
+	stored, err := s.layouts.List(ctx, userID, options.AllUsers, query)
 	if err != nil {
 		return nil, err
 	}
-	if len(stored) > MaxDashboardLayouts {
+	if !options.AllUsers && len(stored) > MaxDashboardLayouts {
 		return nil, ErrInvalidDashboardLayout
 	}
 	summaries := make([]DashboardLayoutSummary, 0, len(stored))
 	for _, layout := range stored {
-		summary := summarizeDashboardLayout(layout)
+		summary := summarizeDashboardLayout(layout.DashboardLayout)
+		summary.Owner = layout.OwnerUsername
+		summary.OwnerName = layout.OwnerDisplayName
+		summary.IsMine = layout.UserID == userID
+		summary.LikeCount = layout.LikeCount
+		summary.LikedByMe = layout.LikedByMe
 		summaries = append(summaries, summary)
 	}
 	return summaries, nil
 }
 
-func (s *DashboardLayoutService) Get(ctx context.Context, userID uuid.UUID, clientID string) (*DashboardLayoutDetail, error) {
+// normalizeDashboardLayoutQuery trims and validates a listing search term.
+func normalizeDashboardLayoutQuery(value string) (string, bool) {
+	query := strings.TrimSpace(value)
+	if query == "" {
+		return "", true
+	}
+	if utf8.RuneCountInString(query) > maxDashboardLayoutQueryRunes {
+		return "", false
+	}
+	for _, r := range query {
+		if r < 0x20 || r == 0x7f {
+			return "", false
+		}
+	}
+	return query, true
+}
+
+// Get returns one layout with its bundle. When [owner] is not empty the layout
+// is looked up on that account (the published listing shows every pilot's
+// layouts); otherwise only the caller's own layouts are readable.
+func (s *DashboardLayoutService) Get(ctx context.Context, userID uuid.UUID, clientID, owner string) (*DashboardLayoutDetail, error) {
 	if userID == uuid.Nil || !validDashboardLayoutID(clientID) {
 		return nil, ErrInvalidDashboardLayout
 	}
-	layout, err := s.layouts.Get(ctx, userID, clientID)
+	layout, err := s.lookupLayout(ctx, userID, clientID, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -111,10 +163,88 @@ func (s *DashboardLayoutService) Get(ctx context.Context, userID uuid.UUID, clie
 		return nil, nil
 	}
 	summary := summarizeDashboardLayout(*layout)
+	summary.Owner = owner
+	summary.IsMine = layout.UserID == userID
+	likeCount, likedByMe, err := s.layouts.LikeStats(
+		ctx,
+		userID,
+		layout.UserID,
+		layout.ClientID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	summary.LikeCount = likeCount
+	summary.LikedByMe = likedByMe
 	return &DashboardLayoutDetail{
 		DashboardLayoutSummary: summary,
 		Bundle:                 json.RawMessage(layout.Bundle),
 	}, nil
+}
+
+// SetLike likes or unlikes a layout on behalf of userID. [owner] names the
+// account that published the layout; omit it for the caller's own layouts.
+// Returns nil when the layout does not exist.
+func (s *DashboardLayoutService) SetLike(ctx context.Context, userID uuid.UUID, clientID, owner string, liked bool) (*DashboardLayoutSummary, error) {
+	if userID == uuid.Nil || !validDashboardLayoutID(clientID) {
+		return nil, ErrInvalidDashboardLayout
+	}
+	layout, err := s.lookupLayout(ctx, userID, clientID, owner)
+	if err != nil {
+		return nil, err
+	}
+	if layout == nil {
+		return nil, nil
+	}
+	if liked {
+		err = s.layouts.Like(ctx, userID, layout.UserID, layout.ClientID)
+	} else {
+		err = s.layouts.Unlike(ctx, userID, layout.UserID, layout.ClientID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	count, likedByMe, err := s.layouts.LikeStats(
+		ctx,
+		userID,
+		layout.UserID,
+		layout.ClientID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	summary := summarizeDashboardLayout(*layout)
+	summary.Owner = owner
+	summary.IsMine = layout.UserID == userID
+	summary.LikeCount = count
+	summary.LikedByMe = likedByMe
+	return &summary, nil
+}
+
+// lookupLayout resolves a layout by the caller's own account or by the
+// [owner] username of the pilot who published it.
+func (s *DashboardLayoutService) lookupLayout(ctx context.Context, userID uuid.UUID, clientID, owner string) (*model.DashboardLayout, error) {
+	if owner == "" {
+		return s.layouts.Get(ctx, userID, clientID)
+	}
+	if !validDashboardLayoutOwner(owner) {
+		return nil, ErrInvalidDashboardLayout
+	}
+	return s.layouts.GetByOwner(ctx, owner, clientID)
+}
+
+// validDashboardLayoutOwner accepts a ParaBeacon username (the `users.username`
+// column is limited to 32 characters).
+func validDashboardLayoutOwner(value string) bool {
+	if value == "" || utf8.RuneCountInString(value) > 32 {
+		return false
+	}
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 // Save creates or replaces a layout owned by userID. The client-generated id
@@ -161,9 +291,22 @@ func (s *DashboardLayoutService) Save(ctx context.Context, userID uuid.UUID, cli
 	if err := s.layouts.Save(ctx, layout); err != nil {
 		return DashboardLayoutSummary{}, err
 	}
+	// Re-uploading a layout keeps its likes, so report the stored counts.
+	likeCount, likedByMe, err := s.layouts.LikeStats(
+		ctx,
+		userID,
+		userID,
+		clientID,
+	)
+	if err != nil {
+		return DashboardLayoutSummary{}, err
+	}
 	return DashboardLayoutSummary{
 		ID:         clientID,
 		Name:       normalizedName,
+		IsMine:     true,
+		LikeCount:  likeCount,
+		LikedByMe:  likedByMe,
 		GridSize:   gridSize,
 		PageCount:  len(pageTitles),
 		PageTitles: pageTitles,
@@ -195,6 +338,18 @@ func (s *DashboardLayoutService) Rename(ctx context.Context, userID uuid.UUID, c
 		return nil, nil
 	}
 	summary := summarizeDashboardLayout(*layout)
+	summary.IsMine = true
+	likeCount, likedByMe, err := s.layouts.LikeStats(
+		ctx,
+		userID,
+		layout.UserID,
+		layout.ClientID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	summary.LikeCount = likeCount
+	summary.LikedByMe = likedByMe
 	return &summary, nil
 }
 
@@ -202,7 +357,15 @@ func (s *DashboardLayoutService) Delete(ctx context.Context, userID uuid.UUID, c
 	if userID == uuid.Nil || !validDashboardLayoutID(clientID) {
 		return false, ErrInvalidDashboardLayout
 	}
-	return s.layouts.Delete(ctx, userID, clientID)
+	deleted, err := s.layouts.Delete(ctx, userID, clientID)
+	if err != nil || !deleted {
+		return deleted, err
+	}
+	// Likes point at the layout by (owner, client id), so drop them with it.
+	if err := s.layouts.DeleteLikes(ctx, userID, clientID); err != nil {
+		return true, err
+	}
+	return true, nil
 }
 
 func summarizeDashboardLayout(layout model.DashboardLayout) DashboardLayoutSummary {

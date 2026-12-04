@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -19,11 +20,12 @@ import (
 const maxDashboardLayoutRequestBytes = service.MaxDashboardBundleBytes + (64 << 10)
 
 type DashboardLayoutService interface {
-	List(ctx context.Context, userID uuid.UUID) ([]service.DashboardLayoutSummary, error)
-	Get(ctx context.Context, userID uuid.UUID, clientID string) (*service.DashboardLayoutDetail, error)
+	List(ctx context.Context, userID uuid.UUID, options service.DashboardLayoutListOptions) ([]service.DashboardLayoutSummary, error)
+	Get(ctx context.Context, userID uuid.UUID, clientID, owner string) (*service.DashboardLayoutDetail, error)
 	Save(ctx context.Context, userID uuid.UUID, clientID, name string, bundle json.RawMessage, now time.Time) (service.DashboardLayoutSummary, error)
 	Rename(ctx context.Context, userID uuid.UUID, clientID, name string) (*service.DashboardLayoutSummary, error)
 	Delete(ctx context.Context, userID uuid.UUID, clientID string) (bool, error)
+	SetLike(ctx context.Context, userID uuid.UUID, clientID, owner string, liked bool) (*service.DashboardLayoutSummary, error)
 }
 
 type DashboardLayoutHandler struct {
@@ -34,34 +36,48 @@ func NewDashboardLayoutHandler(layouts DashboardLayoutService) *DashboardLayoutH
 	return &DashboardLayoutHandler{layouts: layouts}
 }
 
-// List returns the metadata (including the page list) of every layout the
-// signed-in account stored on the server.
+// List returns layout metadata (including the page list and the owner's
+// username). By default only the signed-in account's layouts are returned;
+// `?scope=all` lists every account's layouts with the caller's own layouts
+// first, and `?q=` filters on owner, layout name and page text.
 func (h *DashboardLayoutHandler) List(c *gin.Context) {
 	userID, ok := dashboardLayoutUserID(c)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	summaries, err := h.layouts.List(c.Request.Context(), userID)
+	options := service.DashboardLayoutListOptions{}
+	switch strings.TrimSpace(c.Query("scope")) {
+	case "", "mine":
+	case "all":
+		options.AllUsers = true
+	default:
+		respondError(c, http.StatusBadRequest, "invalid scope")
+		return
+	}
+	options.Query = c.Query("q")
+	summaries, err := h.layouts.List(c.Request.Context(), userID, options)
+	if errors.Is(err, service.ErrInvalidDashboardLayout) {
+		respondError(c, http.StatusBadRequest, "invalid layout listing query")
+		return
+	}
 	if err != nil {
-		if errors.Is(err, service.ErrInvalidDashboardLayout) {
-			respondError(c, http.StatusInternalServerError, "invalid stored dashboard layouts")
-			return
-		}
 		respondInternalError(c)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"layouts": summaries})
 }
 
-// Get returns one layout including its portable dashboard bundle.
+// Get returns one layout including its portable dashboard bundle. Pass
+// `?owner=<username>` to read a layout published by another pilot.
 func (h *DashboardLayoutHandler) Get(c *gin.Context) {
 	userID, ok := dashboardLayoutUserID(c)
 	if !ok {
 		respondError(c, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	layout, err := h.layouts.Get(c.Request.Context(), userID, c.Param("layout_id"))
+	owner := strings.TrimSpace(c.Query("owner"))
+	layout, err := h.layouts.Get(c.Request.Context(), userID, c.Param("layout_id"), owner)
 	if errors.Is(err, service.ErrInvalidDashboardLayout) {
 		respondError(c, http.StatusBadRequest, "invalid layout id")
 		return
@@ -75,6 +91,46 @@ func (h *DashboardLayoutHandler) Get(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"layout": layout})
+}
+
+// Like adds the caller's like to a layout (idempotent) and returns the updated
+// summary with the new like count.
+func (h *DashboardLayoutHandler) Like(c *gin.Context) {
+	h.setLike(c, true)
+}
+
+// Unlike removes the caller's like from a layout and returns the updated
+// summary with the new like count.
+func (h *DashboardLayoutHandler) Unlike(c *gin.Context) {
+	h.setLike(c, false)
+}
+
+func (h *DashboardLayoutHandler) setLike(c *gin.Context, liked bool) {
+	userID, ok := dashboardLayoutUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	summary, err := h.layouts.SetLike(
+		c.Request.Context(),
+		userID,
+		c.Param("layout_id"),
+		strings.TrimSpace(c.Query("owner")),
+		liked,
+	)
+	if errors.Is(err, service.ErrInvalidDashboardLayout) {
+		respondError(c, http.StatusBadRequest, "invalid layout id")
+		return
+	}
+	if err != nil {
+		respondInternalError(c)
+		return
+	}
+	if summary == nil {
+		respondError(c, http.StatusNotFound, "layout not found")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"layout": summary})
 }
 
 // Save uploads a local layout. Re-uploading the same id replaces the stored

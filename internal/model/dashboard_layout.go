@@ -23,3 +23,24 @@ type DashboardLayout struct {
 	CreatedAt time.Time `gorm:"not null;autoCreateTime:false" json:"created_at"`
 	UpdatedAt time.Time `gorm:"not null;autoUpdateTime" json:"updated_at"`
 }
+
+// DashboardLayoutWithOwner is a stored layout joined with the account details
+// of the pilot who uploaded it, used for the cross-account layout listing.
+type DashboardLayoutWithOwner struct {
+	DashboardLayout
+	OwnerUsername    string
+	OwnerDisplayName string
+	LikeCount        int64
+	LikedByMe        bool
+}
+
+// DashboardLayoutLike records that one account liked a published layout.
+//
+// A layout is identified by (owner_user_id, client_id) because client ids are
+// only unique per account. The composite primary key makes liking idempotent.
+type DashboardLayoutLike struct {
+	UserID      uuid.UUID `gorm:"type:uuid;primaryKey" json:"-"`
+	OwnerUserID uuid.UUID `gorm:"type:uuid;primaryKey" json:"-"`
+	ClientID    string    `gorm:"size:64;primaryKey" json:"-"`
+	CreatedAt   time.Time `gorm:"not null;autoCreateTime" json:"-"`
+}

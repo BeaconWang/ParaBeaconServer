@@ -16,22 +16,28 @@ import (
 )
 
 type dashboardLayoutHandlerTestService struct {
-	userID    uuid.UUID
-	clientID  string
-	name      string
-	bundle    json.RawMessage
-	summaries []service.DashboardLayoutSummary
-	detail    *service.DashboardLayoutDetail
-	deleted   bool
+	userID      uuid.UUID
+	clientID    string
+	owner       string
+	liked       bool
+	likeCount   int64
+	likedByMe   bool
+	name        string
+	bundle      json.RawMessage
+	summaries   []service.DashboardLayoutSummary
+	detail      *service.DashboardLayoutDetail
+	deleted     bool
+	listOptions service.DashboardLayoutListOptions
 }
 
-func (s *dashboardLayoutHandlerTestService) List(_ context.Context, userID uuid.UUID) ([]service.DashboardLayoutSummary, error) {
+func (s *dashboardLayoutHandlerTestService) List(_ context.Context, userID uuid.UUID, options service.DashboardLayoutListOptions) ([]service.DashboardLayoutSummary, error) {
 	s.userID = userID
+	s.listOptions = options
 	return s.summaries, nil
 }
 
-func (s *dashboardLayoutHandlerTestService) Get(_ context.Context, userID uuid.UUID, clientID string) (*service.DashboardLayoutDetail, error) {
-	s.userID, s.clientID = userID, clientID
+func (s *dashboardLayoutHandlerTestService) Get(_ context.Context, userID uuid.UUID, clientID, owner string) (*service.DashboardLayoutDetail, error) {
+	s.userID, s.clientID, s.owner = userID, clientID, owner
 	return s.detail, nil
 }
 
@@ -50,6 +56,27 @@ func (s *dashboardLayoutHandlerTestService) Delete(_ context.Context, userID uui
 	return s.deleted, nil
 }
 
+func (s *dashboardLayoutHandlerTestService) SetLike(_ context.Context, userID uuid.UUID, clientID, owner string, liked bool) (*service.DashboardLayoutSummary, error) {
+	s.userID, s.clientID, s.owner, s.liked = userID, clientID, owner, liked
+	if s.detail == nil {
+		return nil, nil
+	}
+	if s.likeCount == 0 {
+		s.likeCount = s.detail.LikeCount
+	}
+	if liked && !s.likedByMe {
+		s.likeCount++
+		s.likedByMe = true
+	} else if !liked && s.likedByMe {
+		s.likeCount--
+		s.likedByMe = false
+	}
+	summary := s.detail.DashboardLayoutSummary
+	summary.LikeCount = s.likeCount
+	summary.LikedByMe = s.likedByMe
+	return &summary, nil
+}
+
 func newDashboardLayoutTestEngine(svc *dashboardLayoutHandlerTestService, userID uuid.UUID) *gin.Engine {
 	engine := gin.New()
 	layoutHandler := NewDashboardLayoutHandler(svc)
@@ -59,7 +86,163 @@ func newDashboardLayoutTestEngine(svc *dashboardLayoutHandlerTestService, userID
 	engine.POST("/dashboard-layouts", func(c *gin.Context) { bind(c); layoutHandler.Save(c) })
 	engine.PATCH("/dashboard-layouts/:layout_id", func(c *gin.Context) { bind(c); layoutHandler.Rename(c) })
 	engine.DELETE("/dashboard-layouts/:layout_id", func(c *gin.Context) { bind(c); layoutHandler.Delete(c) })
+	engine.POST("/dashboard-layouts/:layout_id/like", func(c *gin.Context) { bind(c); layoutHandler.Like(c) })
+	engine.DELETE("/dashboard-layouts/:layout_id/like", func(c *gin.Context) { bind(c); layoutHandler.Unlike(c) })
 	return engine
+}
+
+func TestDashboardLayoutListScopesAndFilters(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	userID := uuid.New()
+	svc := &dashboardLayoutHandlerTestService{
+		summaries: []service.DashboardLayoutSummary{
+			{ID: "layout_1", Name: "Mine", Owner: "sky_rider", IsMine: true},
+			{ID: "layout_2", Name: "Theirs", Owner: "cloud_nine"},
+		},
+	}
+	engine := newDashboardLayoutTestEngine(svc, userID)
+
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodGet, "/dashboard-layouts?scope=all&q=climb", nil),
+	)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if !svc.listOptions.AllUsers || svc.listOptions.Query != "climb" {
+		t.Fatalf("options = %#v", svc.listOptions)
+	}
+	var decoded struct {
+		Layouts []service.DashboardLayoutSummary `json:"layouts"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &decoded); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if len(decoded.Layouts) != 2 || decoded.Layouts[1].Owner != "cloud_nine" {
+		t.Fatalf("layouts = %#v", decoded.Layouts)
+	}
+
+	// The default scope only lists the caller's own layouts.
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodGet, "/dashboard-layouts", nil),
+	)
+	if response.Code != http.StatusOK || svc.listOptions.AllUsers {
+		t.Fatalf("default scope status = %d options = %#v", response.Code, svc.listOptions)
+	}
+
+	// Unknown scopes are rejected instead of silently widening the listing.
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodGet, "/dashboard-layouts?scope=everyone", nil),
+	)
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("invalid scope status = %d", response.Code)
+	}
+}
+
+func TestDashboardLayoutGetForwardsOwner(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := &dashboardLayoutHandlerTestService{
+		detail: &service.DashboardLayoutDetail{
+			DashboardLayoutSummary: service.DashboardLayoutSummary{
+				ID:    "layout_1",
+				Name:  "Shared",
+				Owner: "cloud_nine",
+			},
+			Bundle: json.RawMessage(`{"format":"parabeacon.dashboard","version":1}`),
+		},
+	}
+	engine := newDashboardLayoutTestEngine(svc, uuid.New())
+
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(
+			http.MethodGet,
+			"/dashboard-layouts/layout_1?owner=cloud_nine",
+			nil,
+		),
+	)
+	if response.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if svc.clientID != "layout_1" || svc.owner != "cloud_nine" {
+		t.Fatalf("id = %s owner = %s", svc.clientID, svc.owner)
+	}
+}
+
+func TestDashboardLayoutLikeAndUnlike(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	userID := uuid.New()
+	svc := &dashboardLayoutHandlerTestService{
+		detail: &service.DashboardLayoutDetail{
+			DashboardLayoutSummary: service.DashboardLayoutSummary{
+				ID:        "layout_1",
+				Name:      "Shared",
+				Owner:     "cloud_nine",
+				LikeCount: 4,
+			},
+		},
+	}
+	engine := newDashboardLayoutTestEngine(svc, userID)
+
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(
+			http.MethodPost,
+			"/dashboard-layouts/layout_1/like?owner=cloud_nine",
+			nil,
+		),
+	)
+	if response.Code != http.StatusOK {
+		t.Fatalf("like status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if !svc.liked || svc.owner != "cloud_nine" || svc.clientID != "layout_1" {
+		t.Fatalf("like call = liked:%v owner:%s id:%s", svc.liked, svc.owner, svc.clientID)
+	}
+	var decoded struct {
+		Layout service.DashboardLayoutSummary `json:"layout"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &decoded); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if decoded.Layout.LikeCount != 5 || !decoded.Layout.LikedByMe {
+		t.Fatalf("layout = %#v", decoded.Layout)
+	}
+
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(
+			http.MethodDelete,
+			"/dashboard-layouts/layout_1/like?owner=cloud_nine",
+			nil,
+		),
+	)
+	if response.Code != http.StatusOK || svc.liked {
+		t.Fatalf("unlike status = %d liked = %v", response.Code, svc.liked)
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &decoded); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if decoded.Layout.LikeCount != 4 || decoded.Layout.LikedByMe {
+		t.Fatalf("layout after unlike = %#v", decoded.Layout)
+	}
+
+	svc.detail = nil
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodPost, "/dashboard-layouts/layout_missing/like", nil),
+	)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("missing like status = %d", response.Code)
+	}
 }
 
 func TestDashboardLayoutUploadUsesAuthenticatedUser(t *testing.T) {

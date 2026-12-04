@@ -189,6 +189,8 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		protected.POST("/dashboard-layouts", middleware.NewFixedWindowLimiter(20, time.Minute, 10000).Middleware(), dashboardLayoutHandler.Save)
 		protected.PATCH("/dashboard-layouts/:layout_id", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), dashboardLayoutHandler.Rename)
 		protected.DELETE("/dashboard-layouts/:layout_id", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), dashboardLayoutHandler.Delete)
+		protected.POST("/dashboard-layouts/:layout_id/like", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), dashboardLayoutHandler.Like)
+		protected.DELETE("/dashboard-layouts/:layout_id/like", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), dashboardLayoutHandler.Unlike)
 		protected.GET("/competition-tasks", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), competitionTaskHandler.List)
 		protected.PUT("/user/competition-task", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), competitionTaskHandler.Replace)
 		protected.DELETE("/user/competition-task", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), competitionTaskHandler.DeleteOwn)
