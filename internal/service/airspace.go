@@ -11,55 +11,70 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 )
 
-// MaxAirspaceSizeBytes caps the airspace file an administrator may publish.
-// Airspace datasets (OpenAir, CUP, and similar text formats) are small; the
-// limit only exists to protect memory and disk on the server.
+// MaxAirspaceSizeBytes caps one stored airspace file. Airspace datasets
+// (OpenAir, CUP, and similar text formats) are small; the limit only exists to
+// protect memory and disk on the server.
 const MaxAirspaceSizeBytes int64 = 16 << 20
 
-// MaxAirspaceFilenameRunes caps the stored display name of the airspace file.
+// MaxAirspaceFilenameRunes caps the stored name of an airspace file.
 const MaxAirspaceFilenameRunes = 120
 
 const (
-	airspaceDataFilename     = "airspace.dat"
-	airspaceMetadataFilename = "airspace.json"
-	defaultAirspaceFilename  = "airspace.txt"
+	airspaceSelectionFilename = "current.json"
+	legacyAirspaceDataName    = "airspace.dat"
+	legacyAirspaceMetaName    = "airspace.json"
+	legacyDefaultAirspaceName = "airspace.txt"
 )
 
 var (
 	ErrAirspaceNotFound = errors.New("airspace file not found")
+	ErrAirspaceExists   = errors.New("airspace file already exists")
 	ErrInvalidAirspace  = errors.New("invalid airspace file")
 	ErrAirspaceTooLarge = errors.New("airspace file exceeds the maximum upload size")
 )
 
-// AirspaceFile describes the currently published airspace file.
+// AirspaceFile describes one airspace file stored on the server.
 type AirspaceFile struct {
-	Filename  string    `json:"filename"`
-	SizeBytes int64     `json:"size_bytes"`
-	SHA256    string    `json:"sha256"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Filename    string    `json:"filename"`
+	SizeBytes   int64     `json:"size_bytes"`
+	SHA256      string    `json:"sha256,omitempty"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Current     bool      `json:"current"`
+	DownloadURL string    `json:"download_url"`
 }
 
-// AirspaceSnapshot is an immutable view of the current airspace file. Content
-// is shared between callers and must never be modified.
+// AirspaceListing reports every stored airspace file plus the current one.
+type AirspaceListing struct {
+	Current *AirspaceFile  `json:"current"`
+	Files   []AirspaceFile `json:"files"`
+}
+
+// AirspaceSnapshot is an immutable view of one airspace file. Content is shared
+// between callers and must never be modified.
 type AirspaceSnapshot struct {
 	AirspaceFile
 	Content []byte `json:"-"`
 }
 
-type airspaceMetadata struct {
+type airspaceSelection struct {
+	Filename string `json:"filename"`
+}
+
+type legacyAirspaceMetadata struct {
 	Filename  string    `json:"filename"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// AirspaceService keeps exactly one current airspace file. The file is stored
-// on disk for restarts and cached in memory so downloads never race with a
-// replacement (which matters on Windows, where renaming an open file fails).
+// AirspaceService stores any number of airspace files in one directory and
+// publishes exactly one of them as the current file for every client. File
+// names are the only title clients see, so no separate display name is stored.
 type AirspaceService struct {
 	root    string
 	mu      sync.RWMutex
@@ -79,64 +94,89 @@ func NewAirspaceService(storageRoot string) (*AirspaceService, error) {
 		return nil, fmt.Errorf("create airspace storage directory: %w", err)
 	}
 	service := &AirspaceService{root: root}
-	if err := service.load(); err != nil {
+	if err := service.migrateLegacy(); err != nil {
+		return nil, err
+	}
+	if err := service.loadCurrent(); err != nil {
 		return nil, err
 	}
 	return service, nil
 }
 
-func (s *AirspaceService) load() error {
-	dataPath := filepath.Join(s.root, airspaceDataFilename)
-	info, err := os.Lstat(dataPath)
+// migrateLegacy adopts the pre-multi-file layout (airspace.dat plus
+// airspace.json) by renaming the stored file to its recorded name and marking
+// it current.
+func (s *AirspaceService) migrateLegacy() error {
+	legacyData := filepath.Join(s.root, legacyAirspaceDataName)
+	info, err := os.Lstat(legacyData)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("inspect stored airspace file: %w", err)
+		return fmt.Errorf("inspect legacy airspace file: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("stored airspace file is not a regular file")
+		return fmt.Errorf("legacy airspace file is not a regular file")
 	}
-	content, err := os.ReadFile(dataPath)
-	if err != nil {
-		return fmt.Errorf("read stored airspace file: %w", err)
-	}
-	if int64(len(content)) > MaxAirspaceSizeBytes {
-		return fmt.Errorf("stored airspace file exceeds the maximum size")
-	}
-
-	filename, updatedAt := defaultAirspaceFilename, info.ModTime().UTC()
-	rawMetadata, readErr := os.ReadFile(filepath.Join(s.root, airspaceMetadataFilename))
-	switch {
-	case readErr == nil:
-		var metadata airspaceMetadata
-		if jsonErr := json.Unmarshal(rawMetadata, &metadata); jsonErr == nil {
-			if name, ok := sanitizeAirspaceFilename(metadata.Filename); ok {
-				filename = name
-			}
-			if !metadata.UpdatedAt.IsZero() {
-				updatedAt = metadata.UpdatedAt.UTC()
+	name := legacyDefaultAirspaceName
+	if raw, readErr := os.ReadFile(filepath.Join(s.root, legacyAirspaceMetaName)); readErr == nil {
+		var metadata legacyAirspaceMetadata
+		if jsonErr := json.Unmarshal(raw, &metadata); jsonErr == nil {
+			if sanitized, ok := sanitizeAirspaceFilename(metadata.Filename); ok {
+				name = sanitized
 			}
 		}
-	case !errors.Is(readErr, os.ErrNotExist):
-		return fmt.Errorf("read airspace metadata: %w", readErr)
 	}
-
-	sum := sha256.Sum256(content)
-	s.current = &AirspaceSnapshot{
-		AirspaceFile: AirspaceFile{
-			Filename:  filename,
-			SizeBytes: int64(len(content)),
-			SHA256:    hex.EncodeToString(sum[:]),
-			UpdatedAt: updatedAt,
-		},
-		Content: content,
+	target := filepath.Join(s.root, name)
+	if _, err := os.Lstat(target); errors.Is(err, os.ErrNotExist) {
+		if err := os.Rename(legacyData, target); err != nil {
+			return fmt.Errorf("migrate legacy airspace file: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("inspect migrated airspace file: %w", err)
+	} else if err := os.Remove(legacyData); err != nil {
+		return fmt.Errorf("remove legacy airspace file: %w", err)
+	}
+	if err := os.Remove(filepath.Join(s.root, legacyAirspaceMetaName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("remove legacy airspace metadata: %w", err)
+	}
+	if _, err := os.Lstat(filepath.Join(s.root, airspaceSelectionFilename)); errors.Is(err, os.ErrNotExist) {
+		if err := s.writeSelection(name); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
+func (s *AirspaceService) loadCurrent() error {
+	raw, err := os.ReadFile(filepath.Join(s.root, airspaceSelectionFilename))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read airspace selection: %w", err)
+	}
+	var selection airspaceSelection
+	if err := json.Unmarshal(raw, &selection); err != nil {
+		return fmt.Errorf("decode airspace selection: %w", err)
+	}
+	name, ok := sanitizeAirspaceFilename(selection.Filename)
+	if !ok {
+		return nil
+	}
+	snapshot, err := s.readSnapshot(name)
+	if errors.Is(err, ErrAirspaceNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	s.current = snapshot
+	return nil
+}
+
 // Current returns the published airspace file, or ErrAirspaceNotFound when no
-// file has been published yet.
+// file has been selected yet.
 func (s *AirspaceService) Current(ctx context.Context) (*AirspaceSnapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -150,18 +190,64 @@ func (s *AirspaceService) Current(ctx context.Context) (*AirspaceSnapshot, error
 	return &snapshot, nil
 }
 
-// Replace atomically publishes content as the new current airspace file. The
-// previous file is discarded; only one airspace file is ever served.
-func (s *AirspaceService) Replace(ctx context.Context, filename string, source io.Reader) (*AirspaceSnapshot, error) {
+// List reports every stored airspace file together with the current selection.
+func (s *AirspaceService) List(ctx context.Context) (AirspaceListing, error) {
+	if err := ctx.Err(); err != nil {
+		return AirspaceListing{}, err
+	}
+	items, err := os.ReadDir(s.root)
+	if err != nil {
+		return AirspaceListing{}, fmt.Errorf("read airspace storage directory: %w", err)
+	}
+	s.mu.RLock()
+	current := s.current
+	s.mu.RUnlock()
+
+	listing := AirspaceListing{Files: make([]AirspaceFile, 0, len(items))}
+	for _, item := range items {
+		name := item.Name()
+		if item.IsDir() || name == airspaceSelectionFilename || strings.HasPrefix(name, ".") {
+			continue
+		}
+		info, err := item.Info()
+		if err != nil || !info.Mode().IsRegular() || info.Size() > MaxAirspaceSizeBytes {
+			continue
+		}
+		file := AirspaceFile{
+			Filename:    name,
+			SizeBytes:   info.Size(),
+			UpdatedAt:   info.ModTime().UTC(),
+			DownloadURL: "/api/v1/airspace/files/" + name,
+		}
+		if current != nil && current.Filename == name {
+			file.Current = true
+			file.SHA256 = current.SHA256
+			listing.Current = &file
+		}
+		listing.Files = append(listing.Files, file)
+	}
+	sort.Slice(listing.Files, func(i, j int) bool {
+		if listing.Files[i].Current != listing.Files[j].Current {
+			return listing.Files[i].Current
+		}
+		return strings.ToLower(listing.Files[i].Filename) < strings.ToLower(listing.Files[j].Filename)
+	})
+	return listing, nil
+}
+
+// Add stores a new airspace file. Existing files are never overwritten; delete
+// the old file first. When nothing is selected yet the new file is published
+// immediately so clients always have something to download.
+func (s *AirspaceService) Add(ctx context.Context, filename string, source io.Reader) (*AirspaceFile, error) {
 	if source == nil {
+		return nil, ErrInvalidAirspace
+	}
+	name, ok := sanitizeAirspaceFilename(filename)
+	if !ok {
 		return nil, ErrInvalidAirspace
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
-	}
-	name, ok := sanitizeAirspaceFilename(filename)
-	if !ok {
-		name = defaultAirspaceFilename
 	}
 	content, err := io.ReadAll(io.LimitReader(source, MaxAirspaceSizeBytes+1))
 	if err != nil {
@@ -174,34 +260,131 @@ func (s *AirspaceService) Replace(ctx context.Context, filename string, source i
 		return nil, err
 	}
 
-	updatedAt := time.Now().UTC()
-	sum := sha256.Sum256(content)
-	snapshot := &AirspaceSnapshot{
-		AirspaceFile: AirspaceFile{
-			Filename:  name,
-			SizeBytes: int64(len(content)),
-			SHA256:    hex.EncodeToString(sum[:]),
-			UpdatedAt: updatedAt,
-		},
-		Content: content,
-	}
-	metadata, err := json.Marshal(airspaceMetadata{Filename: name, UpdatedAt: updatedAt})
-	if err != nil {
-		return nil, fmt.Errorf("encode airspace metadata: %w", err)
-	}
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// Metadata is cosmetic (the filename shown to administrators); the data file
-	// is authoritative, so it is replaced last and only then made visible.
-	if err := s.writeAtomically(airspaceMetadataFilename, metadata); err != nil {
+	target := filepath.Join(s.root, name)
+	if _, err := os.Lstat(target); err == nil {
+		return nil, ErrAirspaceExists
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("inspect airspace file: %w", err)
+	}
+	if err := s.writeAtomically(name, content); err != nil {
 		return nil, err
 	}
-	if err := s.writeAtomically(airspaceDataFilename, content); err != nil {
+	snapshot := newAirspaceSnapshot(name, content, time.Now().UTC())
+	selectNew := s.current == nil
+	if selectNew {
+		if err := s.writeSelection(name); err != nil {
+			return nil, err
+		}
+		s.current = snapshot
+	}
+	file := snapshot.AirspaceFile
+	file.Current = selectNew
+	file.DownloadURL = "/api/v1/airspace/files/" + name
+	return &file, nil
+}
+
+// Select publishes an already stored airspace file as the current file.
+func (s *AirspaceService) Select(ctx context.Context, filename string) (*AirspaceFile, error) {
+	name, ok := sanitizeAirspaceFilename(filename)
+	if !ok || name != strings.TrimSpace(filename) {
+		return nil, ErrInvalidAirspace
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	snapshot, err := s.readSnapshot(name)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.writeSelection(name); err != nil {
 		return nil, err
 	}
 	s.current = snapshot
-	return snapshot, nil
+	file := snapshot.AirspaceFile
+	file.Current = true
+	file.DownloadURL = "/api/v1/airspace/files/" + name
+	return &file, nil
+}
+
+// Delete removes a stored airspace file. Deleting the current file clears the
+// selection so clients stop downloading it.
+func (s *AirspaceService) Delete(ctx context.Context, filename string) error {
+	name, ok := sanitizeAirspaceFilename(filename)
+	if !ok || name != strings.TrimSpace(filename) {
+		return ErrInvalidAirspace
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	target := filepath.Join(s.root, name)
+	info, err := os.Lstat(target)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return ErrAirspaceNotFound
+		}
+		return fmt.Errorf("inspect airspace file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return ErrInvalidAirspace
+	}
+	if err := os.Remove(target); err != nil {
+		return fmt.Errorf("delete airspace file: %w", err)
+	}
+	if s.current != nil && s.current.Filename == name {
+		s.current = nil
+		if err := os.Remove(filepath.Join(s.root, airspaceSelectionFilename)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("clear airspace selection: %w", err)
+		}
+	}
+	return nil
+}
+
+// Open returns a snapshot of one stored airspace file.
+func (s *AirspaceService) Open(ctx context.Context, filename string) (*AirspaceSnapshot, error) {
+	name, ok := sanitizeAirspaceFilename(filename)
+	if !ok || name != strings.TrimSpace(filename) {
+		return nil, ErrInvalidAirspace
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	return s.readSnapshot(name)
+}
+
+func (s *AirspaceService) readSnapshot(name string) (*AirspaceSnapshot, error) {
+	target := filepath.Join(s.root, name)
+	info, err := os.Lstat(target)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, ErrAirspaceNotFound
+		}
+		return nil, fmt.Errorf("inspect airspace file: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, ErrInvalidAirspace
+	}
+	if info.Size() > MaxAirspaceSizeBytes {
+		return nil, ErrAirspaceTooLarge
+	}
+	content, err := os.ReadFile(target)
+	if err != nil {
+		return nil, fmt.Errorf("read airspace file: %w", err)
+	}
+	return newAirspaceSnapshot(name, content, info.ModTime().UTC()), nil
+}
+
+func (s *AirspaceService) writeSelection(name string) error {
+	payload, err := json.Marshal(airspaceSelection{Filename: name})
+	if err != nil {
+		return fmt.Errorf("encode airspace selection: %w", err)
+	}
+	return s.writeAtomically(airspaceSelectionFilename, payload)
 }
 
 func (s *AirspaceService) writeAtomically(name string, content []byte) error {
@@ -232,15 +415,31 @@ func (s *AirspaceService) writeAtomically(name string, content []byte) error {
 	}
 	if err := os.Rename(temporaryPath, filepath.Join(s.root, name)); err != nil {
 		removeTemporary()
-		return fmt.Errorf("replace airspace file: %w", err)
+		return fmt.Errorf("store airspace file: %w", err)
 	}
 	return nil
+}
+
+func newAirspaceSnapshot(name string, content []byte, updatedAt time.Time) *AirspaceSnapshot {
+	sum := sha256.Sum256(content)
+	return &AirspaceSnapshot{
+		AirspaceFile: AirspaceFile{
+			Filename:  name,
+			SizeBytes: int64(len(content)),
+			SHA256:    hex.EncodeToString(sum[:]),
+			UpdatedAt: updatedAt,
+		},
+		Content: content,
+	}
 }
 
 func sanitizeAirspaceFilename(raw string) (string, bool) {
 	name := strings.TrimSpace(strings.ReplaceAll(raw, "\\", "/"))
 	name = strings.TrimSpace(path.Base(name))
 	if name == "" || name == "." || name == ".." || strings.HasPrefix(name, ".") {
+		return "", false
+	}
+	if name == airspaceSelectionFilename {
 		return "", false
 	}
 	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > MaxAirspaceFilenameRunes {

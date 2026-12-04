@@ -13,13 +13,15 @@
     header { display:flex; align-items:flex-start; justify-content:space-between; gap:24px; margin-bottom:28px; }
     .eyebrow { color:var(--accent); font-size:12px; font-weight:800; letter-spacing:.2em; text-transform:uppercase; }
     h1 { margin:8px 0 0; font-size:clamp(36px, 5vw, 60px); line-height:1; letter-spacing:-.06em; }
-    h2 { margin:0; font-size:21px; letter-spacing:-.03em; }
+    h2 { margin:0; font-size:20px; letter-spacing:-.03em; }
     .subtitle { max-width:720px; margin:16px 0 0; color:var(--muted); font-size:16px; line-height:1.6; }
     .header-actions, .toolbar { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
     button, .button { border:1px solid var(--line); border-radius:12px; padding:10px 14px; color:var(--text); background:var(--panel-2); font:inherit; font-weight:800; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
     button:hover, .button:hover { border-color:var(--accent-2); filter:brightness(1.08); }
     button:disabled { cursor:wait; opacity:.55; }
     .primary { border-color:transparent; color:#06131a; background:var(--accent); }
+    .danger { color:var(--danger); background:transparent; border-color:#ff9cab55; padding:7px 11px; font-weight:700; }
+    .danger:hover { border-color:var(--danger); }
     .badge { display:inline-flex; align-items:center; gap:8px; padding:10px 12px; border:1px solid #70e7c033; border-radius:999px; color:var(--accent); background:#0b192bcc; white-space:nowrap; }
     .badge::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--accent); box-shadow:0 0 14px var(--accent); }
     .panel { border:1px solid var(--line); border-radius:24px; background:linear-gradient(145deg, #172d49ee, #0d192bee); box-shadow:0 28px 80px #0000002e; padding:24px; }
@@ -28,22 +30,29 @@
     .count { color:var(--muted); font-size:13px; }
     .notice { min-height:24px; margin:10px 0; color:var(--muted); font-size:13px; }
     .notice.error { color:var(--danger); }
-    .empty { padding:28px 0; color:var(--muted); text-align:center; }
-    .facts { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; margin:0 0 18px; }
+    .empty { padding:26px 0; color:var(--muted); text-align:center; }
+    .facts { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
     .fact { min-width:0; padding:13px; border:1px solid var(--line); border-radius:13px; background:#0b1728aa; }
     .fact-label { color:var(--muted); font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
     .fact-value { margin-top:4px; overflow-wrap:anywhere; }
     code { color:#c2d0ff; font:12px ui-monospace, SFMono-Regular, Consolas, monospace; overflow-wrap:anywhere; }
+    .table-wrap { overflow:auto; }
+    table { width:100%; border-collapse:collapse; }
+    th, td { padding:13px 10px; border-bottom:1px solid var(--line); text-align:left; vertical-align:middle; }
+    th { color:var(--muted); font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; white-space:nowrap; }
+    td { font-size:14px; }
+    tr.current td { background:#70e7c00d; }
+    .file-name { display:flex; align-items:center; gap:8px; overflow-wrap:anywhere; }
+    .pill { border:1px solid #70e7c055; border-radius:999px; color:var(--accent); font-size:11px; font-weight:800; padding:2px 9px; white-space:nowrap; }
+    .row-actions { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
+    .row-actions .button { padding:7px 11px; font-weight:700; font-size:13px; }
     .dropzone { border:1px dashed var(--line); border-radius:18px; padding:22px; text-align:center; color:var(--muted); transition:border-color .15s ease, background .15s ease; }
     .dropzone.active { border-color:var(--accent); background:#70e7c012; color:var(--text); }
     .dropzone strong { display:block; color:var(--text); font-size:16px; }
     .dropzone input[type=file] { margin-top:12px; color:var(--muted); max-width:100%; }
-    .replace-form { display:grid; gap:14px; }
-    label.field { display:grid; gap:7px; color:var(--muted); font-size:12px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; }
-    input[type=text] { width:100%; border:1px solid var(--line); border-radius:11px; padding:11px 13px; color:var(--text); background:#081526; font:inherit; text-transform:none; letter-spacing:normal; }
     .actions { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
     footer { margin-top:24px; color:var(--muted); font-size:12px; }
-    @media (max-width:780px) { main { width:min(100% - 28px, 640px); padding-top:24px; } header { display:block; } .header-actions { justify-content:flex-start; margin-top:20px; } .panel { padding:20px; } .facts { grid-template-columns:1fr; } }
+    @media (max-width:780px) { main { width:min(100% - 28px, 640px); padding-top:24px; } header { display:block; } .header-actions { justify-content:flex-start; margin-top:20px; } .panel { padding:20px; } .facts { grid-template-columns:1fr; } table { min-width:720px; } }
   </style>
 </head>
 <body>
@@ -51,8 +60,8 @@
     <header>
       <div>
         <div class="eyebrow" data-i18n="eyebrow">ParaBeacon / Airspace</div>
-        <h1 data-i18n="title">Airspace file</h1>
-        <p class="subtitle" data-i18n="subtitle">Publish the airspace dataset every client downloads. Replacing it discards the previous file immediately, so upload only a validated airspace file.</p>
+        <h1 data-i18n="title">Airspace files</h1>
+        <p class="subtitle" data-i18n="subtitle">Store as many airspace files as you need and pick the one clients download. The stored file name is the title clients show.</p>
       </div>
       <div class="header-actions">
         <a class="button" href="/" data-i18n="home">Home</a>
@@ -69,7 +78,7 @@
       <div class="panel-header">
         <div>
           <h2 data-i18n="currentTitle">Current airspace file</h2>
-          <div id="count" class="count" data-i18n="loading">Loading current airspace file…</div>
+          <div id="count" class="count" data-i18n="loading">Loading airspace files…</div>
         </div>
         <div class="toolbar">
           <button id="refresh" type="button" data-i18n="refresh">Refresh</button>
@@ -77,54 +86,97 @@
         </div>
       </div>
       <div id="notice" class="notice" role="status" aria-live="polite"></div>
-      <div id="current"><div class="empty" data-i18n="loading">Loading current airspace file…</div></div>
+      <div id="current"><div class="empty" data-i18n="loading">Loading airspace files…</div></div>
     </section>
 
     <section class="panel">
       <div class="panel-header">
-        <h2 data-i18n="replaceTitle">Replace airspace file</h2>
+        <h2 data-i18n="filesTitle">Stored airspace files</h2>
+        <span class="count" data-i18n="filesHint">Pick one file to serve every client</span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th data-i18n="filename">File</th><th data-i18n="size">Size</th><th data-i18n="updated">Uploaded</th><th></th></tr></thead>
+          <tbody id="file-rows"><tr><td colspan="4" class="empty" data-i18n="loading">Loading airspace files…</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2 data-i18n="uploadTitle">Add airspace file</h2>
         <span class="count" data-i18n="limits">UTF-8 text · up to 16 MB</span>
       </div>
-      <form id="replace-form" class="replace-form">
+      <form id="upload-form">
         <div class="dropzone" id="dropzone">
-          <strong data-i18n="dropTitle">Drop the new airspace file here</strong>
-          <span data-i18n="dropHint">OpenAir (.txt) or another plain-text airspace format</span>
+          <strong data-i18n="dropTitle">Drop an airspace file here</strong>
+          <span data-i18n="dropHint">OpenAir (.txt), CUP, or another plain-text airspace format</span>
           <input type="file" id="file-input" accept=".txt,.air,.openair,.cup,.csv,text/plain">
         </div>
-        <label class="field"><span data-i18n="filenameLabel">Filename shown to clients</span><input type="text" id="filename-input" maxlength="120" autocomplete="off" data-i18n-placeholder="filenamePlaceholder" placeholder="Keep the uploaded filename"></label>
-        <div class="actions"><button type="button" id="reset" class="button" data-i18n="clear">Clear selection</button><button type="submit" id="submit" class="primary" data-i18n="replaceAction">Replace file</button></div>
+        <div class="actions" style="margin-top:14px"><button type="button" id="reset" class="button" data-i18n="clear">Clear selection</button><button type="submit" id="submit" class="primary" data-i18n="uploadAction">Upload file</button></div>
         <div id="upload-notice" class="notice" role="status" aria-live="polite"></div>
       </form>
     </section>
 
-    <footer data-i18n="footer">The airspace file is public: any client can download it from /api/v1/airspace. Only accounts with airspace management permission can replace it.</footer>
+    <footer data-i18n="footer">Clients download the current file from /api/v1/airspace and read its name from /api/v1/airspace/current. Only accounts with airspace management permission can add, select, or delete files.</footer>
   </main>
 
   <script src="/assets/auth.js"></script>
   <script>
     const $ = (id) => document.getElementById(id);
     const translations = {
-      en: { eyebrow:"ParaBeacon / Airspace", title:"Airspace file", subtitle:"Publish the airspace dataset every client downloads. Replacing it discards the previous file immediately, so upload only a validated airspace file.", home:"Home", releases:"Releases", clients:"Clients", groups:"Account groups", protected:"Airspace management permission", currentTitle:"Current airspace file", loading:"Loading current airspace file…", refresh:"Refresh", download:"Download", replaceTitle:"Replace airspace file", limits:"UTF-8 text · up to 16 MB", dropTitle:"Drop the new airspace file here", dropHint:"OpenAir (.txt) or another plain-text airspace format", filenameLabel:"Filename shown to clients", filenamePlaceholder:"Keep the uploaded filename", clear:"Clear selection", replaceAction:"Replace file", footer:"The airspace file is public: any client can download it from /api/v1/airspace. Only accounts with airspace management permission can replace it.", noFile:"No airspace file has been published yet.", filename:"Filename", size:"Size", checksum:"SHA-256", updated:"Published", signingIn:"Sign in with an account that has airspace management permission.", selected:"Selected {{name}} ({{size}})", pickFile:"Choose an airspace file first.", tooLarge:"File is larger than 16 MB.", confirmReplace:"Replace the current airspace file with {{name}}? Clients will receive the new file immediately.", replacing:"Uploading {{name}}…", replaced:"Published {{name}}.", loadFailed:"Could not load the airspace file.", uploadFailed:"Upload failed.", requestFailed:"Request failed ({{status}})" },
-      zh: { eyebrow:"ParaBeacon / 空域", title:"空域文件", subtitle:"发布所有客户端下载的空域数据。替换后旧文件会立即被丢弃，请只上传校验过的空域文件。", home:"首页", releases:"版本管理", clients:"已安装客户端", groups:"账户组", protected:"空域管理权限", currentTitle:"当前空域文件", loading:"正在加载当前空域文件…", refresh:"刷新", download:"下载", replaceTitle:"替换空域文件", limits:"UTF-8 文本 · 最大 16 MB", dropTitle:"将新的空域文件拖到此处", dropHint:"支持 OpenAir（.txt）或其他纯文本空域格式", filenameLabel:"展示给客户端的文件名", filenamePlaceholder:"默认沿用上传的文件名", clear:"清除选择", replaceAction:"替换文件", footer:"空域文件是公开的：任何客户端都可以从 /api/v1/airspace 下载。只有拥有空域管理权限的账户才能替换它。", noFile:"尚未发布空域文件。", filename:"文件名", size:"大小", checksum:"SHA-256", updated:"发布时间", signingIn:"请使用拥有空域管理权限的账户登录。", selected:"已选择 {{name}}（{{size}}）", pickFile:"请先选择一个空域文件。", tooLarge:"文件超过 16 MB。", confirmReplace:"用 {{name}} 替换当前空域文件？客户端将立即获取新文件。", replacing:"正在上传 {{name}}…", replaced:"已发布 {{name}}。", loadFailed:"无法加载空域文件。", uploadFailed:"上传失败。", requestFailed:"请求失败（{{status}}）" }
+      en: {
+        eyebrow:"ParaBeacon / Airspace", title:"Airspace files",
+        subtitle:"Store as many airspace files as you need and pick the one clients download. The stored file name is the title clients show.",
+        home:"Home", releases:"Releases", clients:"Clients", groups:"Account groups", protected:"Airspace management permission",
+        currentTitle:"Current airspace file", loading:"Loading airspace files…", refresh:"Refresh", download:"Download",
+        filesTitle:"Stored airspace files", filesHint:"Pick one file to serve every client",
+        uploadTitle:"Add airspace file", limits:"UTF-8 text · up to 16 MB",
+        dropTitle:"Drop an airspace file here", dropHint:"OpenAir (.txt), CUP, or another plain-text airspace format",
+        clear:"Clear selection", uploadAction:"Upload file",
+        footer:"Clients download the current file from /api/v1/airspace and read its name from /api/v1/airspace/current. Only accounts with airspace management permission can add, select, or delete files.",
+        filename:"File", size:"Size", updated:"Uploaded", actions:"",
+        noFile:"No current file. Upload one and it becomes current automatically.",
+        emptyFiles:"No airspace files have been uploaded yet.",
+        currentBadge:"Current", use:"Use this file", remove:"Delete",
+        signingIn:"Sign in with an account that has airspace management permission.",
+        selected:"Selected {{name}} ({{size}})", pickFile:"Choose an airspace file first.", tooLarge:"File is larger than 16 MB.",
+        uploading:"Uploading {{name}}…", uploaded:"Uploaded {{name}}.", uploadFailed:"Upload failed.",
+        confirmUse:"Serve {{name}} to every client?", used:"Now serving {{name}}.", useFailed:"Could not select the file.",
+        confirmDelete:"Delete {{name}} from the server?", deleted:"Deleted {{name}}.", deleteFailed:"Could not delete the file.",
+        loadFailed:"Could not load airspace files.", requestFailed:"Request failed ({{status}})"
+      },
+      zh: {
+        eyebrow:"ParaBeacon / 空域", title:"空域文件",
+        subtitle:"可以存放多个空域文件，并选择其中一个作为客户端下载的文件。文件本身的名字就是客户端显示的标题。",
+        home:"首页", releases:"版本管理", clients:"已安装客户端", groups:"账户组", protected:"空域管理权限",
+        currentTitle:"当前空域文件", loading:"正在加载空域文件…", refresh:"刷新", download:"下载",
+        filesTitle:"已存储的空域文件", filesHint:"选择一个文件提供给所有客户端",
+        uploadTitle:"添加空域文件", limits:"UTF-8 文本 · 最大 16 MB",
+        dropTitle:"将空域文件拖到此处", dropHint:"支持 OpenAir（.txt）、CUP 等纯文本空域格式",
+        clear:"清除选择", uploadAction:"上传文件",
+        footer:"客户端通过 /api/v1/airspace 下载当前文件，并从 /api/v1/airspace/current 读取文件名。只有拥有空域管理权限的账户才能新增、选择或删除文件。",
+        filename:"文件", size:"大小", updated:"上传时间", actions:"",
+        noFile:"尚未选择当前文件。上传后会自动设为当前文件。",
+        emptyFiles:"还没有上传任何空域文件。",
+        currentBadge:"当前", use:"设为当前", remove:"删除",
+        signingIn:"请使用拥有空域管理权限的账户登录。",
+        selected:"已选择 {{name}}（{{size}}）", pickFile:"请先选择一个空域文件。", tooLarge:"文件超过 16 MB。",
+        uploading:"正在上传 {{name}}…", uploaded:"已上传 {{name}}。", uploadFailed:"上传失败。",
+        confirmUse:"将 {{name}} 提供给所有客户端？", used:"当前文件已切换为 {{name}}。", useFailed:"无法切换当前文件。",
+        confirmDelete:"从服务器删除 {{name}}？", deleted:"已删除 {{name}}。", deleteFailed:"无法删除文件。",
+        loadFailed:"无法加载空域文件。", requestFailed:"请求失败（{{status}}）"
+      }
     };
     const MaxBytes = 16 * 1024 * 1024;
     let language = window.localStorage.getItem("parabeacon-language") === "zh" ? "zh" : ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en");
     let selectedFile = null;
-    const state = { airspace: null, loaded: false };
+    const state = { current: null, files: [], loaded: false };
     const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.split(`{{${name}}}`).join(String(value)), (translations[language] || translations.en)[key] || key);
     const esc = (value) => String(value ?? "").replace(/[&<>\"']/g, (character) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;" })[character]);
     const formatDate = (value) => value ? new Date(value).toLocaleString(language === "zh" ? "zh-CN" : "en-US", { dateStyle:"medium", timeStyle:"short" }) : "—";
     const formatSize = (bytes) => { const value = Number(bytes || 0); if (!Number.isFinite(value) || value <= 0) return "—"; const units = ["B", "KB", "MB"]; let size = value; let unit = 0; while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit += 1; } return `${size.toFixed(size < 10 && unit > 0 ? 1 : 0)} ${units[unit]}`; };
     const setNotice = (element, message, error = false) => { element.textContent = message || ""; element.className = `notice${error ? " error" : ""}`; };
-    const applyLanguage = () => {
-      document.documentElement.lang = language;
-      document.title = `ParaBeacon · ${t("title")}`;
-      document.querySelectorAll("[data-i18n]").forEach((element) => { element.textContent = t(element.dataset.i18n); });
-      document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => { element.placeholder = t(element.dataset.i18nPlaceholder); });
-      $("language-toggle").textContent = language === "en" ? "中文" : "English";
-      renderCurrent();
-      updateSelectionNotice();
-    };
     const api = async (path, options = {}) => {
       const headers = window.ParaBeaconAuth ? window.ParaBeaconAuth.authHeaders(options.headers || {}) : new Headers(options.headers || {});
       headers.set("Accept", "application/json");
@@ -138,21 +190,37 @@
       return body;
     };
     const renderCurrent = () => {
-      const airspace = state.airspace;
-      $("download").hidden = !airspace;
+      $("download").hidden = !state.current;
       if (!state.loaded) {
         $("count").textContent = "";
         $("current").innerHTML = `<div class="empty">${esc(t("loading"))}</div>`;
         return;
       }
-      if (!airspace) {
+      if (!state.current) {
         $("count").textContent = "";
         $("current").innerHTML = `<div class="empty">${esc(t("noFile"))}</div>`;
         return;
       }
-      $("count").textContent = `${formatSize(airspace.size_bytes)} · ${formatDate(airspace.updated_at)}`;
-      const facts = [[t("filename"), airspace.filename], [t("size"), formatSize(airspace.size_bytes)], [t("updated"), formatDate(airspace.updated_at)], [t("checksum"), airspace.sha256]];
+      const file = state.current;
+      $("count").textContent = `${formatSize(file.size_bytes)} · ${formatDate(file.updated_at)}`;
+      const facts = [[t("filename"), file.filename], [t("size"), formatSize(file.size_bytes)], [t("updated"), formatDate(file.updated_at)], ["SHA-256", file.sha256 || "—"]];
       $("current").innerHTML = `<div class="facts">${facts.map(([label, value], index) => `<div class="fact"><div class="fact-label">${esc(label)}</div><div class="fact-value">${index === 3 ? `<code>${esc(value)}</code>` : esc(value)}</div></div>`).join("")}</div>`;
+    };
+    const renderFiles = () => {
+      const rows = $("file-rows");
+      if (!state.loaded) { rows.innerHTML = `<tr><td colspan="4" class="empty">${esc(t("loading"))}</td></tr>`; return; }
+      if (!state.files.length) { rows.innerHTML = `<tr><td colspan="4" class="empty">${esc(t("emptyFiles"))}</td></tr>`; return; }
+      rows.innerHTML = state.files.map((file) => {
+        const name = esc(file.filename);
+        const downloadURL = file.download_url || `/api/v1/airspace/files/${encodeURIComponent(file.filename)}`;
+        const useButton = file.current ? "" : `<button type="button" class="button" data-use="${name}">${esc(t("use"))}</button>`;
+        return `<tr class="${file.current ? "current" : ""}">
+          <td><div class="file-name"><span>${name}</span>${file.current ? `<span class="pill">${esc(t("currentBadge"))}</span>` : ""}</div></td>
+          <td>${formatSize(file.size_bytes)}</td>
+          <td>${esc(formatDate(file.updated_at))}</td>
+          <td><div class="row-actions">${useButton}<a class="button" href="${esc(downloadURL)}" download>${esc(t("download"))}</a><button type="button" class="danger" data-delete="${name}">${esc(t("remove"))}</button></div></td>
+        </tr>`;
+      }).join("");
     };
     const updateSelectionNotice = () => {
       if (!selectedFile) { setNotice($("upload-notice"), ""); return; }
@@ -162,55 +230,87 @@
       setNotice($("notice"), "");
       try {
         const body = await api("/api/v1/admin/airspace");
-        state.airspace = body.airspace || null;
+        state.current = body.current || null;
+        state.files = Array.isArray(body.files) ? body.files : [];
         state.loaded = true;
         renderCurrent();
+        renderFiles();
       } catch (error) {
-        state.airspace = null;
+        state.current = null;
+        state.files = [];
         state.loaded = true;
         renderCurrent();
+        renderFiles();
         setNotice($("notice"), error.message, true);
       }
     };
     const chooseFile = (file) => {
       selectedFile = file || null;
-      $("filename-input").value = "";
       updateSelectionNotice();
     };
+    const useFile = async (filename) => {
+      if (!window.confirm(t("confirmUse", { name: filename }))) return;
+      try {
+        const body = await api("/api/v1/admin/airspace/current", { method:"PUT", headers: { "Content-Type":"application/json" }, body: JSON.stringify({ filename }) });
+        await load();
+        setNotice($("notice"), t("used", { name: body.airspace ? body.airspace.filename : filename }));
+      } catch (error) {
+        setNotice($("notice"), error.message || t("useFailed"), true);
+      }
+    };
+    const deleteFile = async (filename) => {
+      if (!window.confirm(t("confirmDelete", { name: filename }))) return;
+      try {
+        await api(`/api/v1/admin/airspace/${encodeURIComponent(filename)}`, { method:"DELETE" });
+        await load();
+        setNotice($("notice"), t("deleted", { name: filename }));
+      } catch (error) {
+        setNotice($("notice"), error.message || t("deleteFailed"), true);
+      }
+    };
+    $("file-rows").addEventListener("click", (event) => {
+      const useButton = event.target.closest("[data-use]");
+      if (useButton) { useFile(useButton.dataset.use); return; }
+      const deleteButton = event.target.closest("[data-delete]");
+      if (deleteButton) deleteFile(deleteButton.dataset.delete);
+    });
     $("dropzone").addEventListener("click", (event) => { if (event.target === $("file-input")) return; $("file-input").click(); });
     $("file-input").addEventListener("change", () => { chooseFile(($("file-input").files || [])[0]); $("file-input").value = ""; });
     ["dragenter", "dragover"].forEach((type) => $("dropzone").addEventListener(type, (event) => { event.preventDefault(); $("dropzone").classList.add("active"); }));
     ["dragleave", "drop"].forEach((type) => $("dropzone").addEventListener(type, (event) => { event.preventDefault(); if (type === "dragleave" && $("dropzone").contains(event.relatedTarget)) return; $("dropzone").classList.remove("active"); }));
     $("dropzone").addEventListener("drop", (event) => chooseFile((event.dataTransfer?.files || [])[0]));
-    $("reset").addEventListener("click", () => { chooseFile(null); $("filename-input").value = ""; });
+    $("reset").addEventListener("click", () => chooseFile(null));
     $("refresh").addEventListener("click", load);
     $("language-toggle").addEventListener("click", () => { language = language === "en" ? "zh" : "en"; window.localStorage.setItem("parabeacon-language", language); applyLanguage(); });
-    $("replace-form").addEventListener("submit", async (event) => {
+    $("upload-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       if (!selectedFile) { setNotice($("upload-notice"), t("pickFile"), true); return; }
       if (selectedFile.size > MaxBytes) { setNotice($("upload-notice"), t("tooLarge"), true); return; }
-      if (!window.confirm(t("confirmReplace", { name: selectedFile.name }))) return;
       const submit = $("submit");
       submit.disabled = true;
-      setNotice($("upload-notice"), t("replacing", { name: selectedFile.name }));
+      setNotice($("upload-notice"), t("uploading", { name: selectedFile.name }));
       try {
         const form = new FormData();
         form.append("airspace", selectedFile, selectedFile.name);
-        const name = $("filename-input").value.trim();
-        if (name) form.append("filename", name);
-        const body = await api("/api/v1/admin/airspace", { method:"PUT", body:form });
-        state.airspace = body.airspace || null;
+        const body = await api("/api/v1/admin/airspace", { method:"POST", body:form });
         selectedFile = null;
-        $("filename-input").value = "";
-        renderCurrent();
-        setNotice($("upload-notice"), t("replaced", { name: state.airspace ? state.airspace.filename : "" }));
-        setNotice($("notice"), "");
+        await load();
+        setNotice($("upload-notice"), t("uploaded", { name: body.airspace ? body.airspace.filename : "" }));
       } catch (error) {
         setNotice($("upload-notice"), error.message || t("uploadFailed"), true);
       } finally {
         submit.disabled = false;
       }
     });
+    const applyLanguage = () => {
+      document.documentElement.lang = language;
+      document.title = `ParaBeacon · ${t("title")}`;
+      document.querySelectorAll("[data-i18n]").forEach((element) => { element.textContent = t(element.dataset.i18n); });
+      $("language-toggle").textContent = language === "en" ? "中文" : "English";
+      renderCurrent();
+      renderFiles();
+      updateSelectionNotice();
+    };
     window.addEventListener("parabeacon-auth-changed", load);
     applyLanguage();
     load();
