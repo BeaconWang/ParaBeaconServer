@@ -104,14 +104,14 @@ func (h *AirspaceHandler) Add(c *gin.Context) {
 	}
 	limit := service.MaxAirspaceSizeBytes + (1 << 20)
 	if c.Request.ContentLength > limit {
-		respondError(c, http.StatusRequestEntityTooLarge, "airspace file exceeds upload limit")
+		respondError(c, http.StatusRequestEntityTooLarge, airspaceTooLargeMessage)
 		return
 	}
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 	if err := c.Request.ParseMultipartForm(1 << 20); err != nil {
 		var maxBytesError *http.MaxBytesError
 		if errors.As(err, &maxBytesError) {
-			respondError(c, http.StatusRequestEntityTooLarge, "airspace file exceeds upload limit")
+			respondError(c, http.StatusRequestEntityTooLarge, airspaceTooLargeMessage)
 			return
 		}
 		respondError(c, http.StatusBadRequest, "invalid airspace upload")
@@ -168,10 +168,12 @@ func (h *AirspaceHandler) Delete(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
+const airspaceTooLargeMessage = "airspace file exceeds the 16 MB limit"
+
 func respondAirspaceError(c *gin.Context, err error) {
 	var maxBytesError *http.MaxBytesError
 	if errors.As(err, &maxBytesError) {
-		respondError(c, http.StatusRequestEntityTooLarge, "airspace file exceeds upload limit")
+		respondError(c, http.StatusRequestEntityTooLarge, airspaceTooLargeMessage)
 		return
 	}
 	switch {
@@ -180,7 +182,7 @@ func respondAirspaceError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrAirspaceExists):
 		respondError(c, http.StatusConflict, "airspace file already exists")
 	case errors.Is(err, service.ErrAirspaceTooLarge):
-		respondError(c, http.StatusRequestEntityTooLarge, "airspace file exceeds upload limit")
+		respondError(c, http.StatusRequestEntityTooLarge, airspaceTooLargeMessage)
 	case errors.Is(err, service.ErrInvalidAirspace):
 		respondError(c, http.StatusBadRequest, "invalid airspace file")
 	default:
