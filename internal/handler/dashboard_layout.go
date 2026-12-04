@@ -40,12 +40,11 @@ func NewDashboardLayoutHandler(layouts DashboardLayoutService) *DashboardLayoutH
 // username). By default only the signed-in account's layouts are returned;
 // `?scope=all` lists every account's layouts with the caller's own layouts
 // first, and `?q=` filters on owner, layout name and page text.
+//
+// The published listing is public: signed-out clients browse every pilot's
+// layouts read-only, so anonymous requests always get `scope=all`.
 func (h *DashboardLayoutHandler) List(c *gin.Context) {
-	userID, ok := dashboardLayoutUserID(c)
-	if !ok {
-		respondError(c, http.StatusUnauthorized, "unauthorized")
-		return
-	}
+	userID, signedIn := dashboardLayoutUserID(c)
 	options := service.DashboardLayoutListOptions{}
 	switch strings.TrimSpace(c.Query("scope")) {
 	case "", "mine":
@@ -54,6 +53,9 @@ func (h *DashboardLayoutHandler) List(c *gin.Context) {
 	default:
 		respondError(c, http.StatusBadRequest, "invalid scope")
 		return
+	}
+	if !signedIn {
+		options.AllUsers = true
 	}
 	options.Query = c.Query("q")
 	summaries, err := h.layouts.List(c.Request.Context(), userID, options)
@@ -70,13 +72,16 @@ func (h *DashboardLayoutHandler) List(c *gin.Context) {
 
 // Get returns one layout including its portable dashboard bundle. Pass
 // `?owner=<username>` to read a layout published by another pilot.
+//
+// Downloads are public: a signed-out client may read any published layout, but
+// it has no layouts of its own, so `?owner=` is required without an account.
 func (h *DashboardLayoutHandler) Get(c *gin.Context) {
-	userID, ok := dashboardLayoutUserID(c)
-	if !ok {
+	userID, signedIn := dashboardLayoutUserID(c)
+	owner := strings.TrimSpace(c.Query("owner"))
+	if !signedIn && owner == "" {
 		respondError(c, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	owner := strings.TrimSpace(c.Query("owner"))
 	layout, err := h.layouts.Get(c.Request.Context(), userID, c.Param("layout_id"), owner)
 	if errors.Is(err, service.ErrInvalidDashboardLayout) {
 		respondError(c, http.StatusBadRequest, "invalid layout id")

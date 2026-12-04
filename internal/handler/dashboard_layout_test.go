@@ -91,6 +91,18 @@ func newDashboardLayoutTestEngine(svc *dashboardLayoutHandlerTestService, userID
 	return engine
 }
 
+// newDashboardLayoutAnonymousTestEngine wires the public routes without an
+// authenticated user, mirroring a signed-out client.
+func newDashboardLayoutAnonymousTestEngine(svc *dashboardLayoutHandlerTestService) *gin.Engine {
+	engine := gin.New()
+	layoutHandler := NewDashboardLayoutHandler(svc)
+	engine.GET("/dashboard-layouts", layoutHandler.List)
+	engine.GET("/dashboard-layouts/:layout_id", layoutHandler.Get)
+	engine.POST("/dashboard-layouts", layoutHandler.Save)
+	engine.POST("/dashboard-layouts/:layout_id/like", layoutHandler.Like)
+	return engine
+}
+
 func TestDashboardLayoutListScopesAndFilters(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	userID := uuid.New()
@@ -172,6 +184,83 @@ func TestDashboardLayoutGetForwardsOwner(t *testing.T) {
 	}
 	if svc.clientID != "layout_1" || svc.owner != "cloud_nine" {
 		t.Fatalf("id = %s owner = %s", svc.clientID, svc.owner)
+	}
+}
+
+// Signed-out clients browse the published layouts read-only: the listing widens
+// to every account, downloads need an explicit owner, and writes stay rejected.
+func TestDashboardLayoutAnonymousReadOnlyAccess(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	svc := &dashboardLayoutHandlerTestService{
+		summaries: []service.DashboardLayoutSummary{
+			{ID: "layout_1", Name: "Shared", Owner: "cloud_nine"},
+		},
+		detail: &service.DashboardLayoutDetail{
+			DashboardLayoutSummary: service.DashboardLayoutSummary{
+				ID:    "layout_1",
+				Name:  "Shared",
+				Owner: "cloud_nine",
+			},
+			Bundle: json.RawMessage(`{"format":"parabeacon.dashboard","version":1}`),
+		},
+	}
+	engine := newDashboardLayoutAnonymousTestEngine(svc)
+
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodGet, "/dashboard-layouts", nil),
+	)
+	if response.Code != http.StatusOK {
+		t.Fatalf("anonymous list status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if !svc.listOptions.AllUsers || svc.userID != uuid.Nil {
+		t.Fatalf("anonymous list options = %#v user = %s", svc.listOptions, svc.userID)
+	}
+
+	// Uploads and likes still require an account.
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodPost, "/dashboard-layouts", strings.NewReader(`{}`)),
+	)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous upload status = %d", response.Code)
+	}
+
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodPost, "/dashboard-layouts/layout_1/like", nil),
+	)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous like status = %d", response.Code)
+	}
+
+	// Downloads are public but need the owner: a signed-out reader owns nothing.
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodGet, "/dashboard-layouts/layout_1", nil),
+	)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("ownerless download status = %d", response.Code)
+	}
+
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(
+			http.MethodGet,
+			"/dashboard-layouts/layout_1?owner=cloud_nine",
+			nil,
+		),
+	)
+	if response.Code != http.StatusOK {
+		t.Fatalf("anonymous download status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if svc.userID != uuid.Nil || svc.owner != "cloud_nine" || svc.clientID != "layout_1" {
+		t.Fatalf("anonymous download user = %s owner = %s id = %s", svc.userID, svc.owner, svc.clientID)
 	}
 }
 

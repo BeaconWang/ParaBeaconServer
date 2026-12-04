@@ -103,8 +103,9 @@ func NewDashboardLayoutService(layouts DashboardLayoutRepository) *DashboardLayo
 
 // List returns layout summaries: only the caller's layouts by default, or every
 // account's layouts (with the owner's username) when options.AllUsers is set.
+// A nil userID (signed-out reader) is accepted for the published listing.
 func (s *DashboardLayoutService) List(ctx context.Context, userID uuid.UUID, options DashboardLayoutListOptions) ([]DashboardLayoutSummary, error) {
-	if userID == uuid.Nil {
+	if userID == uuid.Nil && !options.AllUsers {
 		return nil, ErrInvalidDashboardLayout
 	}
 	query, ok := normalizeDashboardLayoutQuery(options.Query)
@@ -123,7 +124,7 @@ func (s *DashboardLayoutService) List(ctx context.Context, userID uuid.UUID, opt
 		summary := summarizeDashboardLayout(layout.DashboardLayout)
 		summary.Owner = layout.OwnerUsername
 		summary.OwnerName = layout.OwnerDisplayName
-		summary.IsMine = layout.UserID == userID
+		summary.IsMine = userID != uuid.Nil && layout.UserID == userID
 		summary.LikeCount = layout.LikeCount
 		summary.LikedByMe = layout.LikedByMe
 		summaries = append(summaries, summary)
@@ -150,9 +151,10 @@ func normalizeDashboardLayoutQuery(value string) (string, bool) {
 
 // Get returns one layout with its bundle. When [owner] is not empty the layout
 // is looked up on that account (the published listing shows every pilot's
-// layouts); otherwise only the caller's own layouts are readable.
+// layouts); otherwise only the caller's own layouts are readable. A nil userID
+// (signed-out reader) may read published layouts by owner.
 func (s *DashboardLayoutService) Get(ctx context.Context, userID uuid.UUID, clientID, owner string) (*DashboardLayoutDetail, error) {
-	if userID == uuid.Nil || !validDashboardLayoutID(clientID) {
+	if !validDashboardLayoutID(clientID) || (userID == uuid.Nil && owner == "") {
 		return nil, ErrInvalidDashboardLayout
 	}
 	layout, err := s.lookupLayout(ctx, userID, clientID, owner)

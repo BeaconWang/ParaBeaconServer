@@ -171,6 +171,11 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		v1.DELETE("/files", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), fileManagerHandler.Delete)
 		v1.POST("/files/directories", middleware.NewFixedWindowLimiter(20, time.Minute, 10000).Middleware(), fileManagerHandler.CreateDirectory)
 		v1.GET("/files/download", middleware.NewFixedWindowLimiter(240, time.Minute, 10000).Middleware(), fileManagerHandler.Download)
+		// Dashboard layouts are published read-only: signed-out clients may list
+		// and download every pilot's layouts, while uploads, renames, deletes and
+		// likes stay behind authentication (see the protected routes below).
+		v1.GET("/dashboard-layouts", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), middleware.OptionalAuth(tokens, repository.NewRefreshTokenRepository(db)), dashboardLayoutHandler.List)
+		v1.GET("/dashboard-layouts/:layout_id", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), middleware.OptionalAuth(tokens, repository.NewRefreshTokenRepository(db)), dashboardLayoutHandler.Get)
 		protected := v1.Group("")
 		protected.Use(middleware.RequireAuth(tokens, repository.NewRefreshTokenRepository(db)))
 		protected.GET("/user/profile", userHandler.Profile)
@@ -199,8 +204,6 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		protected.POST("/flight-logs/syncs/:sync_id/commit", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), flightLogHandler.CommitSync)
 		protected.GET("/landing-points", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), landingPointHandler.List)
 		protected.POST("/landing-points", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), landingPointHandler.Import)
-		protected.GET("/dashboard-layouts", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), dashboardLayoutHandler.List)
-		protected.GET("/dashboard-layouts/:layout_id", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), dashboardLayoutHandler.Get)
 		protected.POST("/dashboard-layouts", middleware.NewFixedWindowLimiter(20, time.Minute, 10000).Middleware(), dashboardLayoutHandler.Save)
 		protected.PATCH("/dashboard-layouts/:layout_id", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), dashboardLayoutHandler.Rename)
 		protected.DELETE("/dashboard-layouts/:layout_id", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), dashboardLayoutHandler.Delete)

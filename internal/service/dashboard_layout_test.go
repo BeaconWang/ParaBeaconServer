@@ -368,6 +368,60 @@ func TestDashboardLayoutServiceReadsAnotherAccountsLayout(t *testing.T) {
 	}
 }
 
+func TestDashboardLayoutServiceAnonymousReads(t *testing.T) {
+	repository := newDashboardLayoutTestRepository()
+	repository.stored["layout_1"] = model.DashboardLayout{
+		UserID:   uuid.New(),
+		ClientID: "layout_1",
+		Name:     "Shared",
+		Bundle:   string(validDashboardBundleJSON(t)),
+	}
+	service := NewDashboardLayoutService(repository)
+
+	// A signed-out reader lists every published layout, none of them "mine".
+	summaries, err := service.List(
+		context.Background(),
+		uuid.Nil,
+		DashboardLayoutListOptions{AllUsers: true},
+	)
+	if err != nil {
+		t.Fatalf("List() error = %v", err)
+	}
+	if !repository.published || repository.userID != uuid.Nil {
+		t.Fatalf("published = %v user = %s", repository.published, repository.userID)
+	}
+	if len(summaries) != 1 || summaries[0].IsMine {
+		t.Fatalf("summaries = %#v", summaries)
+	}
+
+	// Without an account there is no "my layouts" scope to serve.
+	if _, err := service.List(
+		context.Background(),
+		uuid.Nil,
+		DashboardLayoutListOptions{},
+	); !errors.Is(err, ErrInvalidDashboardLayout) {
+		t.Fatalf("own-scope error = %v, want ErrInvalidDashboardLayout", err)
+	}
+
+	detail, err := service.Get(context.Background(), uuid.Nil, "layout_1", "cloud_nine")
+	if err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if detail == nil || detail.IsMine || detail.Owner != "cloud_nine" {
+		t.Fatalf("detail = %#v", detail)
+	}
+
+	// A layout without an owner cannot be addressed by a signed-out reader.
+	if _, err := service.Get(
+		context.Background(),
+		uuid.Nil,
+		"layout_1",
+		"",
+	); !errors.Is(err, ErrInvalidDashboardLayout) {
+		t.Fatalf("ownerless error = %v, want ErrInvalidDashboardLayout", err)
+	}
+}
+
 func TestDashboardLayoutServiceLikesAreIdempotentAndCounted(t *testing.T) {
 	repository := newDashboardLayoutTestRepository()
 	bundle := validDashboardBundleJSON(t)
