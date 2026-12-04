@@ -177,6 +177,7 @@ func SeedAccountGroups(ctx context.Context, db *gorm.DB) error {
 			{Code: model.PermissionAPKManagement, Category: "APK management", DisplayName: "Manage APK releases"},
 			{Code: model.PermissionXCRouteCustomization, Category: "XC competition route customization", DisplayName: "Customize XC competition routes"},
 			{Code: model.PermissionAccountGroupManagement, Category: "Account administration", DisplayName: "Manage account groups"},
+			{Code: model.PermissionAirspaceManagement, Category: "Airspace management", DisplayName: "Manage the airspace file"},
 		}
 		for _, permission := range permissions {
 			if err := tx.Clauses(clause.OnConflict{Columns: []clause.Column{{Name: "code"}}, DoNothing: true}).Create(&permission).Error; err != nil {

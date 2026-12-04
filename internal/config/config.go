@@ -29,6 +29,7 @@ type Config struct {
 	ProfileImageStorageDir string
 	ChatMediaStorageDir    string
 	FileManagerStorageDir  string
+	AirspaceStorageDir     string
 	COSBucketURL           string
 	COSSecretID            string
 	COSSecretKey           string
@@ -86,6 +87,7 @@ func Load() (Config, error) {
 		ProfileImageStorageDir: env("PROFILE_IMAGE_STORAGE_DIR", "./data/profile-images"),
 		ChatMediaStorageDir:    env("CHAT_MEDIA_STORAGE_DIR", "./data/chat-media"),
 		FileManagerStorageDir:  env("FILE_MANAGER_STORAGE_DIR", "./data/files"),
+		AirspaceStorageDir:     env("AIRSPACE_STORAGE_DIR", "./data/airspace"),
 		COSBucketURL:           cosBucketURL,
 		COSSecretID:            cosSecretID,
 		COSSecretKey:           cosSecretKey,

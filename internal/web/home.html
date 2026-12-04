@@ -73,6 +73,14 @@
     .feature:nth-child(3) .feature-icon { color:var(--amber); border-color:#f6c87944; background:#f6c87912; }
     .feature h3 { margin:0 0 8px; font-size:19px; letter-spacing:-.035em; }
     .feature p { margin:0; color:var(--muted); font-size:13px; }
+    .tools-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:12px; }
+    .tool-card { display:flex; flex-direction:column; gap:10px; padding:22px; border:1px solid var(--line); border-radius:17px; background:linear-gradient(150deg, #12223ae8, #0b1524e8); text-decoration:none; transition:transform .18s, border-color .18s, background .18s; }
+    .tool-card:hover { border-color:var(--line-bright); background:#142844; transform:translateY(-3px); }
+    .tool-icon { display:grid; place-items:center; width:38px; height:38px; border:1px solid #70e7c044; border-radius:11px; color:var(--mint); background:#70e7c012; font-size:17px; }
+    .tool-card:nth-child(2) .tool-icon { color:var(--blue); border-color:#8ca7ff44; background:#8ca7ff12; }
+    .tool-card h3 { margin:0; font-size:19px; letter-spacing:-.035em; }
+    .tool-card p { margin:0; color:var(--muted); font-size:13px; }
+    .tool-action { margin-top:auto; padding-top:8px; color:var(--mint); font-size:11px; font-weight:900; letter-spacing:.1em; text-transform:uppercase; }
     .closing { display:grid; grid-template-columns:minmax(0, 1fr) auto; align-items:center; gap:28px; padding:29px 30px; border:1px solid #365274; border-radius:19px; background:linear-gradient(105deg, #152d48, #102039); box-shadow:0 24px 70px #0003; }
     .closing h2 { max-width:680px; font-size:clamp(27px, 4vw, 44px); }
     .closing p { max-width:650px; margin:13px 0 0; color:var(--muted); }
@@ -83,6 +91,7 @@
       .hero { grid-template-columns:1fr; min-height:auto; padding:66px 0 70px; }
       .signal-card { max-width:620px; width:100%; margin:0 auto; }
       .feature-grid { grid-template-columns:1fr; }
+      .tools-grid { grid-template-columns:1fr; }
       .feature { min-height:0; }
       .feature-icon { margin-top:22px; }
       .section-intro { display:block; }
@@ -131,7 +140,7 @@
   <main class="shell">
     <header class="topbar">
       <a class="brand" href="/" data-i18n-aria-label="paraBeaconHome"><span class="brand-mark">PB</span><span class="brand-copy"><span class="brand-name">ParaBeacon</span><span class="brand-caption" data-i18n="brandCaption">Flight operations</span></span></a>
-      <nav data-i18n-aria-label="navPrimary"><a href="/live" data-i18n="liveHome">Live map</a><a href="/clients" data-i18n="installedClients">Installed clients</a><a href="/groups" data-i18n="accountGroups">Account groups</a><a class="primary" href="/release" data-i18n="liveRelease">Release management</a><button class="language-toggle" type="button" data-language-toggle>中文</button><span data-auth-widget></span></nav>
+      <nav data-i18n-aria-label="navPrimary"><a href="/live" data-i18n="liveHome">Live map</a><a href="/clients" data-i18n="installedClients">Installed clients</a><a href="/groups" data-i18n="accountGroups">Account groups</a><a href="/airspace" data-i18n="airspaceFile">Airspace file</a><a href="/files" data-i18n="filesPage">Shared files</a><a class="primary" href="/release" data-i18n="liveRelease">Release management</a><button class="language-toggle" type="button" data-language-toggle>中文</button><span data-auth-widget></span></nav>
     </header>
 
     <section class="hero" aria-labelledby="hero-title">
@@ -160,9 +169,17 @@
       </div>
     </section>
 
+    <section class="capability" aria-labelledby="tools-title">
+      <div class="section-intro"><div><div class="eyebrow" data-i18n="homeToolsEyebrow">WORKSPACE TOOLS</div><h2 id="tools-title" data-i18n="homeToolsTitle">Shared data, ready when you are.</h2></div><p class="section-copy" data-i18n="homeToolsCopy">Keep the files your team shares and the airspace dataset every client uses in one place.</p></div>
+      <div class="tools-grid">
+        <a class="tool-card" href="/files"><span class="tool-icon" aria-hidden="true">▤</span><h3 data-i18n="homeFilesTitle">Shared files</h3><p data-i18n="homeFilesCopy">Browse, upload, and download team files in one shared workspace.</p><span class="tool-action" data-i18n="homeFilesAction">Open files</span></a>
+        <a class="tool-card" href="/airspace"><span class="tool-icon" aria-hidden="true">◈</span><h3 data-i18n="homeAirspaceTitle">Airspace file</h3><p data-i18n="homeAirspaceCopy">Review the published airspace dataset or replace it for every client.</p><span class="tool-action" data-i18n="homeAirspaceAction">Open airspace</span></a>
+      </div>
+    </section>
+
     <section class="closing" aria-labelledby="closing-title"><div><div class="eyebrow" data-i18n="homeBottomEyebrow">READY WHEN THE AIR OPENS</div><h2 id="closing-title" data-i18n="homeBottomTitle">Make every flight easier to follow.</h2><p data-i18n="homeBottomCopy">Start with the public map. Sign in when you need the tools behind it.</p></div><a class="button primary" href="/live"><span data-i18n="homeBottomAction">Enter live map</span> <span aria-hidden="true">→</span></a></section>
 
-    <footer><span data-i18n="homeFooter">ParaBeacon · Flight operations hub</span><span><a href="/healthz" data-i18n="status">System status</a> · <a href="/live" data-i18n="liveHome">Live map</a></span></footer>
+    <footer><span data-i18n="homeFooter">ParaBeacon · Flight operations hub</span><span><a href="/healthz" data-i18n="status">System status</a> · <a href="/live" data-i18n="liveHome">Live map</a> · <a href="/files" data-i18n="filesPage">Shared files</a> · <a href="/airspace" data-i18n="airspaceFile">Airspace file</a></span></footer>
   </main>
   <script src="/assets/i18n.js"></script>
   <script src="/assets/auth.js"></script>

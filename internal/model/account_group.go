@@ -11,6 +11,7 @@ const (
 	PermissionAPKManagement          = "apk_management"
 	PermissionXCRouteCustomization   = "xc_route_customization"
 	PermissionAccountGroupManagement = "account_group_management"
+	PermissionAirspaceManagement     = "airspace_management"
 )
 
 type Permission struct {

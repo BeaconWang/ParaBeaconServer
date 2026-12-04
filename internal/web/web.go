@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-//go:embed auth.js clients.html files.html groups.html home.html i18n.js index.html live.html
+//go:embed airspace.html auth.js clients.html files.html groups.html home.html i18n.js index.html live.html
 var files embed.FS
 
 func pageHandler(filename string) http.Handler {
@@ -16,7 +16,7 @@ func pageHandler(filename string) http.Handler {
 		if filename == "live.html" {
 			w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' https://unpkg.com 'unsafe-inline'; style-src 'self' https://unpkg.com 'unsafe-inline'; img-src 'self' data: https://*.tile.openstreetmap.org; connect-src 'self'; font-src 'self'; frame-ancestors 'none'")
 		}
-		if filename == "home.html" || filename == "index.html" || filename == "clients.html" || filename == "groups.html" || filename == "files.html" {
+		if filename == "home.html" || filename == "index.html" || filename == "clients.html" || filename == "groups.html" || filename == "files.html" || filename == "airspace.html" {
 			w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")
 		}
 		content, err := files.ReadFile(filename)
@@ -51,6 +51,10 @@ func ClientsHandler() http.Handler {
 
 func FilesHandler() http.Handler {
 	return pageHandler("files.html")
+}
+
+func AirspaceHandler() http.Handler {
+	return pageHandler("airspace.html")
 }
 
 func scriptHandler(filename string) http.Handler {

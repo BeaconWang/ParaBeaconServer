@@ -44,6 +44,7 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 	clientsPage := gin.WrapH(webapp.ClientsHandler())
 	groupsPage := gin.WrapH(webapp.GroupsHandler())
 	filesPage := gin.WrapH(webapp.FilesHandler())
+	airspacePage := gin.WrapH(webapp.AirspaceHandler())
 	i18nScript := gin.WrapH(webapp.I18nScriptHandler())
 	authScript := gin.WrapH(webapp.AuthScriptHandler())
 	engine.GET("/", homePage)
@@ -59,6 +60,8 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 	engine.GET("/groups/", groupsPage)
 	engine.GET("/files", filesPage)
 	engine.GET("/files/", filesPage)
+	engine.GET("/airspace", airspacePage)
+	engine.GET("/airspace/", airspacePage)
 	engine.GET("/assets/i18n.js", i18nScript)
 	engine.GET("/assets/auth.js", authScript)
 	engine.GET("/healthz", func(c *gin.Context) {
@@ -138,6 +141,11 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		return nil, err
 	}
 	fileManagerHandler := handler.NewFileManagerHandler(fileManager)
+	airspaceService, err := service.NewAirspaceService(cfg.AirspaceStorageDir)
+	if err != nil {
+		return nil, err
+	}
+	airspaceHandler := handler.NewAirspaceHandler(airspaceService)
 	v1 := engine.Group("/api/v1")
 	{
 		auth := v1.Group("/auth")
@@ -157,6 +165,9 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		v1.POST("/admin/app/releases", middleware.NewFixedWindowLimiter(5, time.Minute, 10000).Middleware(), apkManagementAuth, appReleaseHandler.Publish)
 		v1.GET("/admin/clients", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), apkManagementAuth, sessionMetricsHandler.ListInstalledClients)
 		v1.GET("/admin/clients/:hardware_id", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), apkManagementAuth, sessionMetricsHandler.GetInstalledClient)
+		airspaceManagementAuth := middleware.RequirePermission(tokens, accountGroupRepository, model.PermissionAirspaceManagement, refreshTokenRepository)
+		v1.GET("/admin/airspace", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), airspaceManagementAuth, airspaceHandler.Status)
+		v1.PUT("/admin/airspace", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), airspaceManagementAuth, airspaceHandler.Replace)
 		v1.GET("/admin/account-groups", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), groupManagementAuth, accountGroupHandler.List)
 		v1.POST("/admin/account-groups", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), groupManagementAuth, accountGroupHandler.Create)
 		v1.PUT("/admin/account-groups/:group_id/permissions", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), groupManagementAuth, accountGroupHandler.UpdatePermissions)
@@ -171,6 +182,10 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		v1.DELETE("/files", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), fileManagerHandler.Delete)
 		v1.POST("/files/directories", middleware.NewFixedWindowLimiter(20, time.Minute, 10000).Middleware(), fileManagerHandler.CreateDirectory)
 		v1.GET("/files/download", middleware.NewFixedWindowLimiter(240, time.Minute, 10000).Middleware(), fileManagerHandler.Download)
+		// The current airspace file is published to every client; ETag
+		// revalidation keeps repeat downloads cheap.
+		v1.GET("/airspace", middleware.NewFixedWindowLimiter(120, time.Minute, 10000).Middleware(), airspaceHandler.Download)
+		v1.HEAD("/airspace", middleware.NewFixedWindowLimiter(120, time.Minute, 10000).Middleware(), airspaceHandler.Download)
 		// Dashboard layouts are published read-only: signed-out clients may list
 		// and download every pilot's layouts, while uploads, renames, deletes and
 		// likes stay behind authentication (see the protected routes below).

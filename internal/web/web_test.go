@@ -89,6 +89,23 @@ func TestFilesHandlerServesSharedFileManagerWithSecurityPolicy(t *testing.T) {
 	}
 }
 
+func TestAirspaceHandlerServesAirspaceConsoleWithSecurityPolicy(t *testing.T) {
+	request := httptest.NewRequest("GET", "/airspace", nil)
+	response := httptest.NewRecorder()
+	AirspaceHandler().ServeHTTP(response, request)
+	if response.Code != 200 {
+		t.Fatalf("status = %d", response.Code)
+	}
+	if got := response.Header().Get("Content-Security-Policy"); got == "" {
+		t.Fatal("airspace page has no content security policy")
+	}
+	for _, marker := range []string{"Airspace file", "/api/v1/admin/airspace", "/api/v1/airspace", "ParaBeaconAuth.authHeaders"} {
+		if !strings.Contains(response.Body.String(), marker) {
+			t.Errorf("airspace page does not contain %q", marker)
+		}
+	}
+}
+
 func TestReleaseHandlerServesReleaseConsoleWithSecurityPolicy(t *testing.T) {
 	request := httptest.NewRequest("GET", "/release", nil)
 	response := httptest.NewRecorder()
@@ -159,9 +176,23 @@ func TestHomeHandlerServesGuideWithSecurityPolicy(t *testing.T) {
 	if got := response.Header().Get("Content-Security-Policy"); got == "" {
 		t.Fatal("home page has no content security policy")
 	}
-	for _, marker := range []string{"ParaBeacon", "homePanelTitle", "homeFeatureOneTitle"} {
+	for _, marker := range []string{"ParaBeacon", "homePanelTitle", "homeFeatureOneTitle", "homeToolsTitle", `href="/files"`, `href="/airspace"`} {
 		if !strings.Contains(response.Body.String(), marker) {
 			t.Errorf("home page does not contain %q", marker)
+		}
+	}
+}
+
+func TestI18nScriptTranslatesWorkspaceEntrances(t *testing.T) {
+	request := httptest.NewRequest("GET", "/assets/i18n.js", nil)
+	response := httptest.NewRecorder()
+	I18nScriptHandler().ServeHTTP(response, request)
+	if response.Code != 200 {
+		t.Fatalf("status = %d", response.Code)
+	}
+	for _, marker := range []string{`airspaceFile: "Airspace file"`, `filesPage: "Shared files"`, `homeFilesAction`, `homeAirspaceAction`} {
+		if !strings.Contains(response.Body.String(), marker) {
+			t.Errorf("i18n script does not contain %q", marker)
 		}
 	}
 }
