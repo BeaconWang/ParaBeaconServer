@@ -18,7 +18,7 @@ func HTTPHardening(allowedOrigins []string) gin.HandlerFunc {
 		c.Header("Referrer-Policy", "no-referrer")
 		c.Header("Cache-Control", "no-store")
 		isLargeUpload := c.Request.Method == http.MethodPost &&
-			(c.Request.URL.Path == "/api/v1/admin/app/releases" || c.Request.URL.Path == "/api/v1/chat/media")
+			(c.Request.URL.Path == "/api/v1/admin/app/releases" || c.Request.URL.Path == "/api/v1/chat/media" || c.Request.URL.Path == "/api/v1/files")
 		if !isLargeUpload {
 			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
 		}

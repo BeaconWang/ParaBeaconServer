@@ -43,6 +43,7 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 	livePage := gin.WrapH(webapp.LiveHandler())
 	clientsPage := gin.WrapH(webapp.ClientsHandler())
 	groupsPage := gin.WrapH(webapp.GroupsHandler())
+	filesPage := gin.WrapH(webapp.FilesHandler())
 	i18nScript := gin.WrapH(webapp.I18nScriptHandler())
 	authScript := gin.WrapH(webapp.AuthScriptHandler())
 	engine.GET("/", homePage)
@@ -56,6 +57,8 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 	engine.GET("/clients/", clientsPage)
 	engine.GET("/groups", groupsPage)
 	engine.GET("/groups/", groupsPage)
+	engine.GET("/files", filesPage)
+	engine.GET("/files/", filesPage)
 	engine.GET("/assets/i18n.js", i18nScript)
 	engine.GET("/assets/auth.js", authScript)
 	engine.GET("/healthz", func(c *gin.Context) {
@@ -130,6 +133,11 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		middleware.NewFixedWindowLimiter(120, time.Minute, 10000),
 		middleware.NewFixedWindowLimiter(120, time.Minute, 10000),
 	)
+	fileManager, err := service.NewFileManager(cfg.FileManagerStorageDir)
+	if err != nil {
+		return nil, err
+	}
+	fileManagerHandler := handler.NewFileManagerHandler(fileManager)
 	v1 := engine.Group("/api/v1")
 	{
 		auth := v1.Group("/auth")
@@ -156,6 +164,13 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		v1.GET("/map/active-locations", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), middleware.OptionalAuth(tokens, repository.NewRefreshTokenRepository(db)), trackingHandler.ListPublicLocations)
 		v1.GET("/profile-images/:image_key", middleware.NewFixedWindowLimiter(120, time.Minute, 10000).Middleware(), profileImageHandler.Get)
 		v1.POST("/metrics/session", middleware.NewFixedWindowLimiter(120, time.Minute, 10000).Middleware(), middleware.OptionalAuth(tokens, repository.NewRefreshTokenRepository(db)), sessionMetricsHandler.Ingest)
+		// The shared file manager is intentionally public: anyone with the link can
+		// browse, upload, download, and delete inside the sandboxed storage root.
+		v1.GET("/files", middleware.NewFixedWindowLimiter(120, time.Minute, 10000).Middleware(), fileManagerHandler.List)
+		v1.POST("/files", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), fileManagerHandler.Upload)
+		v1.DELETE("/files", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), fileManagerHandler.Delete)
+		v1.POST("/files/directories", middleware.NewFixedWindowLimiter(20, time.Minute, 10000).Middleware(), fileManagerHandler.CreateDirectory)
+		v1.GET("/files/download", middleware.NewFixedWindowLimiter(240, time.Minute, 10000).Middleware(), fileManagerHandler.Download)
 		protected := v1.Group("")
 		protected.Use(middleware.RequireAuth(tokens, repository.NewRefreshTokenRepository(db)))
 		protected.GET("/user/profile", userHandler.Profile)

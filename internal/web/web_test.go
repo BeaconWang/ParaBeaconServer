@@ -72,6 +72,23 @@ func TestClientsHandlerServesInstalledClientPageWithSecurityPolicy(t *testing.T)
 	}
 }
 
+func TestFilesHandlerServesSharedFileManagerWithSecurityPolicy(t *testing.T) {
+	request := httptest.NewRequest("GET", "/files", nil)
+	response := httptest.NewRecorder()
+	FilesHandler().ServeHTTP(response, request)
+	if response.Code != 200 {
+		t.Fatalf("status = %d", response.Code)
+	}
+	if got := response.Header().Get("Content-Security-Policy"); got == "" {
+		t.Fatal("files page has no content security policy")
+	}
+	for _, marker := range []string{"ParaBeacon Files", "/api/v1/files", "/api/v1/files/download", "/api/v1/files/directories"} {
+		if !strings.Contains(response.Body.String(), marker) {
+			t.Errorf("files page does not contain %q", marker)
+		}
+	}
+}
+
 func TestReleaseHandlerServesReleaseConsoleWithSecurityPolicy(t *testing.T) {
 	request := httptest.NewRequest("GET", "/release", nil)
 	response := httptest.NewRecorder()
