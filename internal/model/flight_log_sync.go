@@ -7,16 +7,20 @@ import (
 )
 
 type FlightLogSync struct {
-	ID             uuid.UUID  `gorm:"type:uuid;primaryKey"`
-	UserID         uuid.UUID  `gorm:"type:uuid;not null;index"`
-	ExpectedCount  int        `gorm:"not null"`
-	StagedCount    int        `gorm:"not null;default:0"`
-	NextBatchIndex int        `gorm:"not null;default:0"`
-	ArchiveMode    bool       `gorm:"not null;default:false"`
-	StagedBytes    int64      `gorm:"not null;default:0"`
-	ExpiresAt      time.Time  `gorm:"not null;index"`
-	CommittedAt    *time.Time `gorm:"index"`
-	CreatedAt      time.Time
+	ID             uuid.UUID `gorm:"type:uuid;primaryKey"`
+	UserID         uuid.UUID `gorm:"type:uuid;not null;index"`
+	ExpectedCount  int       `gorm:"not null"`
+	StagedCount    int       `gorm:"not null;default:0"`
+	NextBatchIndex int       `gorm:"not null;default:0"`
+	ArchiveMode    bool      `gorm:"not null;default:false"`
+	// Incremental sessions only upsert the staged records instead of replacing
+	// the account's whole flight-log snapshot, so a client can upload just the
+	// records the server does not have yet.
+	Incremental bool       `gorm:"not null;default:false"`
+	StagedBytes int64      `gorm:"not null;default:0"`
+	ExpiresAt   time.Time  `gorm:"not null;index"`
+	CommittedAt *time.Time `gorm:"index"`
+	CreatedAt   time.Time
 }
 
 type FlightLogSyncBatch struct {

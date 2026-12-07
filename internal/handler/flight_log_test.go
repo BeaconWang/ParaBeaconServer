@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -16,16 +17,19 @@ import (
 )
 
 type flightLogHandlerTestService struct {
-	userID        uuid.UUID
-	after         uuid.UUID
-	flights       []json.RawMessage
-	syncCalls     int
-	syncID        uuid.UUID
-	expectedCount int
-	batchIndex    int
-	batchCalls    int
-	commitCalls   int
-	beginCalls    int
+	userID           uuid.UUID
+	after            uuid.UUID
+	flights          []json.RawMessage
+	syncCalls        int
+	syncID           uuid.UUID
+	expectedCount    int
+	batchIndex       int
+	batchCalls       int
+	commitCalls      int
+	beginCalls       int
+	identityCalls    int
+	incremental      bool
+	deleteIdentities []model.FlightLogIdentity
 }
 
 func (s *flightLogHandlerTestService) Import(_ context.Context, userID uuid.UUID, flights []json.RawMessage) (int, int, error) {
@@ -39,9 +43,10 @@ func (s *flightLogHandlerTestService) Sync(_ context.Context, userID uuid.UUID, 
 	return len(flights), nil
 }
 
-func (s *flightLogHandlerTestService) BeginSync(_ context.Context, userID uuid.UUID, expectedCount int) (uuid.UUID, error) {
+func (s *flightLogHandlerTestService) BeginSync(_ context.Context, userID uuid.UUID, expectedCount int, incremental bool) (uuid.UUID, error) {
 	s.userID, s.expectedCount, s.syncID = userID, expectedCount, uuid.New()
 	s.beginCalls++
+	s.incremental = incremental
 	return s.syncID, nil
 }
 
@@ -57,15 +62,26 @@ func (s *flightLogHandlerTestService) UploadSyncFlightArchive(_ context.Context,
 	return uuid.New(), nil
 }
 
-func (s *flightLogHandlerTestService) CommitSync(_ context.Context, userID, syncID uuid.UUID) (int, error) {
+func (s *flightLogHandlerTestService) CommitSync(_ context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity) (int, error) {
 	s.userID, s.syncID = userID, syncID
 	s.commitCalls++
+	s.deleteIdentities = deleteIdentities
 	return s.expectedCount, nil
 }
 
 func (s *flightLogHandlerTestService) List(_ context.Context, userID, after uuid.UUID) ([]model.FlightLog, bool, error) {
 	s.userID, s.after = userID, after
 	return []model.FlightLog{{ID: uuid.New(), Data: `{"startTime":1,"endTime":2,"pointCount":1}`}}, false, nil
+}
+
+func (s *flightLogHandlerTestService) ListIdentities(_ context.Context, userID, after uuid.UUID) ([]model.FlightLogIdentity, bool, error) {
+	s.userID, s.after = userID, after
+	s.identityCalls++
+	return []model.FlightLogIdentity{{
+		ID:         uuid.MustParse("00000000-0000-4000-8000-000000000007"),
+		StartedAt:  time.UnixMilli(1700000000000).UTC(),
+		PointCount: 12,
+	}}, false, nil
 }
 
 func TestFlightLogImportAndListUseAuthenticatedUser(t *testing.T) {
@@ -195,6 +211,64 @@ func TestFlightLogSyncAcceptsEmptySnapshotAndRejectsNull(t *testing.T) {
 	engine.ServeHTTP(response, request)
 	if response.Code != http.StatusBadRequest || service.syncCalls != 1 {
 		t.Fatalf("null snapshot status=%d calls=%d; body=%s", response.Code, service.syncCalls, response.Body.String())
+	}
+}
+
+func TestFlightLogIncrementalSyncAndIdentityListing(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := &flightLogHandlerTestService{}
+	userID := uuid.New()
+	engine := gin.New()
+	handler := NewFlightLogHandler(service)
+	engine.POST("/flight-logs/syncs", func(c *gin.Context) {
+		c.Set(middleware.AuthenticatedUserIDKey, userID)
+		handler.BeginSync(c)
+	})
+	engine.POST("/flight-logs/syncs/:sync_id/commit", func(c *gin.Context) {
+		c.Set(middleware.AuthenticatedUserIDKey, userID)
+		handler.CommitSync(c)
+	})
+	engine.GET("/flight-logs/identities", func(c *gin.Context) {
+		c.Set(middleware.AuthenticatedUserIDKey, userID)
+		handler.ListIdentities(c)
+	})
+
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/flight-logs/syncs", strings.NewReader(`{"expected_count":0,"incremental":true}`))
+	request.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(response, request)
+	if response.Code != http.StatusCreated || !service.incremental {
+		t.Fatalf("begin status=%d incremental=%t body=%s", response.Code, service.incremental, response.Body.String())
+	}
+
+	commitBody := `{"delete_identities":[{"started_at_ms":1700000000000,"point_count":12}]}`
+	response = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodPost, "/flight-logs/syncs/"+service.syncID.String()+"/commit", strings.NewReader(commitBody))
+	request.Header.Set("Content-Type", "application/json")
+	engine.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !service.deleteIdentities[0].StartedAt.Equal(time.UnixMilli(1700000000000).UTC()) {
+		t.Fatalf("commit status=%d deletes=%v body=%s", response.Code, service.deleteIdentities, response.Body.String())
+	}
+
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/flight-logs/identities", nil))
+	if response.Code != http.StatusOK || service.identityCalls != 1 {
+		t.Fatalf("identities status=%d calls=%d body=%s", response.Code, service.identityCalls, response.Body.String())
+	}
+	var payload struct {
+		Flights []map[string]json.RawMessage `json:"flights"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil || len(payload.Flights) != 1 {
+		t.Fatalf("identities payload = %s, err = %v", response.Body.String(), err)
+	}
+	if string(payload.Flights[0]["started_at_ms"]) != `1700000000000` || string(payload.Flights[0]["point_count"]) != `12` {
+		t.Fatalf("identity payload = %s", response.Body.String())
+	}
+
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/flight-logs/identities?limit=1", nil))
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("unbounded identities limit status=%d", response.Code)
 	}
 }
 

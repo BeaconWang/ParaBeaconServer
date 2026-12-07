@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -24,11 +25,12 @@ const (
 type FlightLogService interface {
 	Import(ctx context.Context, userID uuid.UUID, flights []json.RawMessage) (int, int, error)
 	Sync(ctx context.Context, userID uuid.UUID, flights []json.RawMessage) (int, error)
-	BeginSync(ctx context.Context, userID uuid.UUID, expectedCount int) (uuid.UUID, error)
+	BeginSync(ctx context.Context, userID uuid.UUID, expectedCount int, incremental bool) (uuid.UUID, error)
 	UploadSyncBatch(ctx context.Context, userID, syncID uuid.UUID, batchIndex int, flights []json.RawMessage) error
 	UploadSyncFlightArchive(ctx context.Context, userID, syncID uuid.UUID, flightIndex int, source io.Reader) (uuid.UUID, error)
-	CommitSync(ctx context.Context, userID, syncID uuid.UUID) (int, error)
+	CommitSync(ctx context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity) (int, error)
 	List(ctx context.Context, userID, after uuid.UUID) ([]model.FlightLog, bool, error)
+	ListIdentities(ctx context.Context, userID, after uuid.UUID) ([]model.FlightLogIdentity, bool, error)
 }
 
 type FlightLogHandler struct {
@@ -85,6 +87,9 @@ func (h *FlightLogHandler) BeginSync(c *gin.Context) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
 	var request struct {
 		ExpectedCount *int `json:"expected_count"`
+		// Incremental sessions only store the uploaded records instead of
+		// replacing the account's whole flight-log snapshot.
+		Incremental *bool `json:"incremental"`
 	}
 	decoder := json.NewDecoder(c.Request.Body)
 	decoder.DisallowUnknownFields()
@@ -97,7 +102,8 @@ func (h *FlightLogHandler) BeginSync(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	syncID, err := h.logs.BeginSync(c.Request.Context(), userID, *request.ExpectedCount)
+	incremental := request.Incremental != nil && *request.Incremental
+	syncID, err := h.logs.BeginSync(c.Request.Context(), userID, *request.ExpectedCount, incremental)
 	if err != nil {
 		if handleFlightLogSyncError(c, err) {
 			return
@@ -199,7 +205,11 @@ func (h *FlightLogHandler) CommitSync(c *gin.Context) {
 		respondError(c, http.StatusBadRequest, "invalid sync id")
 		return
 	}
-	synced, err := h.logs.CommitSync(c.Request.Context(), userID, syncID)
+	deleteIdentities, ok := readFlightLogDeleteIdentities(c)
+	if !ok {
+		return
+	}
+	synced, err := h.logs.CommitSync(c.Request.Context(), userID, syncID, deleteIdentities)
 	if err != nil {
 		if handleFlightLogSyncError(c, err) {
 			return
@@ -208,6 +218,41 @@ func (h *FlightLogHandler) CommitSync(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"synced": synced})
+}
+
+// readFlightLogDeleteIdentities parses the optional commit body listing the
+// server records the client no longer has locally. A missing body means no
+// deletions.
+func readFlightLogDeleteIdentities(c *gin.Context) ([]model.FlightLogIdentity, bool) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
+	var request struct {
+		DeleteIdentities []struct {
+			StartedAtMilliseconds *int64 `json:"started_at_ms"`
+			PointCount            *int   `json:"point_count"`
+		} `json:"delete_identities"`
+	}
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil && !errors.Is(err, io.EOF) {
+		respondError(c, http.StatusBadRequest, "invalid request body")
+		return nil, false
+	}
+	if len(request.DeleteIdentities) > service.MaxFlightLogSyncDeletes {
+		respondError(c, http.StatusBadRequest, "too many deleted flight records")
+		return nil, false
+	}
+	identities := make([]model.FlightLogIdentity, 0, len(request.DeleteIdentities))
+	for _, entry := range request.DeleteIdentities {
+		if entry.StartedAtMilliseconds == nil || entry.PointCount == nil {
+			respondError(c, http.StatusBadRequest, "invalid deleted flight record")
+			return nil, false
+		}
+		identities = append(identities, model.FlightLogIdentity{
+			StartedAt:  time.UnixMilli(*entry.StartedAtMilliseconds).UTC(),
+			PointCount: *entry.PointCount,
+		})
+	}
+	return identities, true
 }
 
 func handleFlightLogSyncError(c *gin.Context, err error) bool {
@@ -299,6 +344,55 @@ func (h *FlightLogHandler) List(c *gin.Context) {
 	nextCursor := ""
 	if hasMore && len(logs) > 0 {
 		nextCursor = logs[len(logs)-1].ID.String()
+	}
+	c.JSON(http.StatusOK, gin.H{"flights": flights, "next_cursor": nextCursor})
+}
+
+// ListIdentities returns the account's stored flight identities (id, start
+// time in epoch milliseconds and point count) without their tracklog payload,
+// so a client can work out which local flights are not on the server yet.
+func (h *FlightLogHandler) ListIdentities(c *gin.Context) {
+	userID, ok := flightLogUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	var after uuid.UUID
+	if cursor := c.Query("cursor"); cursor != "" {
+		parsed, err := uuid.Parse(cursor)
+		if err != nil {
+			respondError(c, http.StatusBadRequest, "invalid cursor")
+			return
+		}
+		after = parsed
+	}
+	if rawLimit := c.Query("limit"); rawLimit != "" {
+		limit, err := strconv.Atoi(rawLimit)
+		if err != nil || limit != service.FlightLogIdentityPageSize {
+			respondError(c, http.StatusBadRequest, "invalid page size")
+			return
+		}
+	}
+	identities, hasMore, err := h.logs.ListIdentities(c.Request.Context(), userID, after)
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidFlightLog) {
+			respondError(c, http.StatusBadRequest, "invalid request")
+		} else {
+			respondInternalError(c)
+		}
+		return
+	}
+	flights := make([]gin.H, 0, len(identities))
+	for _, identity := range identities {
+		flights = append(flights, gin.H{
+			"id":            identity.ID.String(),
+			"started_at_ms": identity.StartedAt.UnixMilli(),
+			"point_count":   identity.PointCount,
+		})
+	}
+	nextCursor := ""
+	if hasMore && len(identities) > 0 {
+		nextCursor = identities[len(identities)-1].ID.String()
 	}
 	c.JSON(http.StatusOK, gin.H{"flights": flights, "next_cursor": nextCursor})
 }

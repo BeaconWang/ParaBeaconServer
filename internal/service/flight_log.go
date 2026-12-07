@@ -32,6 +32,12 @@ const (
 	MaxFlightLogSnapshotBytes    = 512 << 20
 	FlightLogSyncLifetime        = 24 * time.Hour
 	FlightLogPageSize            = 10
+	// FlightLogIdentityPageSize bounds the lightweight identity listing, which
+	// carries no tracklog payload and can therefore page far more records.
+	FlightLogIdentityPageSize = 500
+	// MaxFlightLogSyncDeletes bounds how many stale server records one
+	// incremental sync may prune.
+	MaxFlightLogSyncDeletes = 500
 )
 
 type flightLogIdentity struct {
@@ -46,9 +52,10 @@ type FlightLogRepository interface {
 	StageSyncBatch(ctx context.Context, userID, syncID uuid.UUID, batchIndex int, payloadHash string, logs []model.FlightLog, batchBytes int64, now time.Time) error
 	StageSyncArchive(ctx context.Context, userID, syncID uuid.UUID, batchIndex int, payloadHash string, record *model.FlightLogSyncRecord, archiveBytes int64, now time.Time) (uuid.UUID, error)
 	SyncArchivePlan(ctx context.Context, userID, syncID uuid.UUID, now time.Time) ([]model.FlightLogSyncRecord, int, bool, error)
-	CommitSyncArchives(ctx context.Context, userID, syncID uuid.UUID, now time.Time) (int, []uuid.UUID, error)
-	CommitSync(ctx context.Context, userID, syncID uuid.UUID, now time.Time) (int, error)
+	CommitSyncArchives(ctx context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity, now time.Time) (int, []uuid.UUID, error)
+	CommitSync(ctx context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity, now time.Time) (int, error)
 	List(ctx context.Context, userID, after uuid.UUID, limit int) ([]model.FlightLog, bool, error)
+	ListIdentities(ctx context.Context, userID, after uuid.UUID, limit int) ([]model.FlightLogIdentity, bool, error)
 }
 
 type FlightLogService struct {
@@ -64,7 +71,7 @@ func NewFlightLogService(logs FlightLogRepository, archives ...*FlightArchiveSto
 	return service
 }
 
-func (s *FlightLogService) BeginSync(ctx context.Context, userID uuid.UUID, expectedCount int) (uuid.UUID, error) {
+func (s *FlightLogService) BeginSync(ctx context.Context, userID uuid.UUID, expectedCount int, incremental bool) (uuid.UUID, error) {
 	if userID == uuid.Nil || expectedCount < 0 || expectedCount > MaxFlightLogSnapshotSize {
 		return uuid.Nil, ErrInvalidFlightLog
 	}
@@ -78,6 +85,7 @@ func (s *FlightLogService) BeginSync(ctx context.Context, userID uuid.UUID, expe
 		ID:            uuid.New(),
 		UserID:        userID,
 		ExpectedCount: expectedCount,
+		Incremental:   incremental,
 		ExpiresAt:     now.Add(FlightLogSyncLifetime),
 	}
 	if err := s.logs.BeginSync(ctx, session); err != nil {
@@ -148,7 +156,7 @@ func (s *FlightLogService) UploadSyncFlightArchive(ctx context.Context, userID, 
 	return storedArchiveID, nil
 }
 
-func (s *FlightLogService) CommitArchiveSync(ctx context.Context, userID, syncID uuid.UUID) (int, error) {
+func (s *FlightLogService) CommitArchiveSync(ctx context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity) (int, error) {
 	if s.archives == nil || userID == uuid.Nil || syncID == uuid.Nil {
 		return 0, ErrInvalidFlightLog
 	}
@@ -175,7 +183,7 @@ func (s *FlightLogService) CommitArchiveSync(ctx context.Context, userID, syncID
 			return 0, err
 		}
 	}
-	synced, previousArchiveIDs, err := s.logs.CommitSyncArchives(ctx, userID, syncID, now)
+	synced, previousArchiveIDs, err := s.logs.CommitSyncArchives(ctx, userID, syncID, deleteIdentities, now)
 	if err != nil {
 		return 0, err
 	}
@@ -188,9 +196,14 @@ func (s *FlightLogService) CommitArchiveSync(ctx context.Context, userID, syncID
 	return synced, nil
 }
 
-func (s *FlightLogService) CommitSync(ctx context.Context, userID, syncID uuid.UUID) (int, error) {
-	if userID == uuid.Nil || syncID == uuid.Nil {
+func (s *FlightLogService) CommitSync(ctx context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity) (int, error) {
+	if userID == uuid.Nil || syncID == uuid.Nil || len(deleteIdentities) > MaxFlightLogSyncDeletes {
 		return 0, ErrInvalidFlightLog
+	}
+	for _, identity := range deleteIdentities {
+		if identity.StartedAt.IsZero() || identity.PointCount < 0 || identity.PointCount > 1_000_000 {
+			return 0, ErrInvalidFlightLog
+		}
 	}
 	if s.archives != nil {
 		records, expectedCount, committed, err := s.logs.SyncArchivePlan(ctx, userID, syncID, time.Now().UTC())
@@ -206,11 +219,20 @@ func (s *FlightLogService) CommitSync(ctx context.Context, userID, syncID uuid.U
 				}
 			}
 			if allArchived {
-				return s.CommitArchiveSync(ctx, userID, syncID)
+				return s.CommitArchiveSync(ctx, userID, syncID, deleteIdentities)
 			}
 		}
 	}
-	return s.logs.CommitSync(ctx, userID, syncID, time.Now().UTC())
+	return s.logs.CommitSync(ctx, userID, syncID, deleteIdentities, time.Now().UTC())
+}
+
+// ListIdentities returns one lightweight page of the account's stored flight
+// identities (newest first) so clients can upload only the missing records.
+func (s *FlightLogService) ListIdentities(ctx context.Context, userID, after uuid.UUID) ([]model.FlightLogIdentity, bool, error) {
+	if userID == uuid.Nil {
+		return nil, false, ErrInvalidFlightLog
+	}
+	return s.logs.ListIdentities(ctx, userID, after, FlightLogIdentityPageSize)
 }
 
 func hashFlightLogBatch(flights []json.RawMessage) string {

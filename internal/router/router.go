@@ -216,6 +216,7 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		protected.PATCH("/tracking/sessions/:session_id/public-sharing", middleware.NewFixedWindowLimiter(20, time.Minute, 10000).Middleware(), trackingHandler.SetPublicSharing)
 		protected.POST("/tracking/sessions/:session_id/stop", trackingHandler.Stop)
 		protected.GET("/flight-logs", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), flightLogHandler.List)
+		protected.GET("/flight-logs/identities", middleware.NewFixedWindowLimiter(120, time.Minute, 10000).Middleware(), flightLogHandler.ListIdentities)
 		protected.POST("/flight-logs", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), flightLogHandler.Import)
 		protected.PUT("/flight-logs/sync", middleware.NewFixedWindowLimiter(5, time.Minute, 10000).Middleware(), flightLogHandler.Sync)
 		protected.POST("/flight-logs/syncs", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), flightLogHandler.BeginSync)

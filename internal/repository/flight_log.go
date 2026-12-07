@@ -23,9 +23,15 @@ type FlightLogRepository interface {
 	StageSyncBatch(ctx context.Context, userID, syncID uuid.UUID, batchIndex int, payloadHash string, logs []model.FlightLog, batchBytes int64, now time.Time) error
 	StageSyncArchive(ctx context.Context, userID, syncID uuid.UUID, batchIndex int, payloadHash string, log *model.FlightLogSyncRecord, archiveBytes int64, now time.Time) (uuid.UUID, error)
 	SyncArchivePlan(ctx context.Context, userID, syncID uuid.UUID, now time.Time) ([]model.FlightLogSyncRecord, int, bool, error)
-	CommitSyncArchives(ctx context.Context, userID, syncID uuid.UUID, now time.Time) (int, []uuid.UUID, error)
-	CommitSync(ctx context.Context, userID, syncID uuid.UUID, now time.Time) (int, error)
+	// CommitSyncArchives stages archive-backed records. deleteIdentities is only
+	// honoured for incremental sessions and returns the archive IDs that are no
+	// longer referenced by any record.
+	CommitSyncArchives(ctx context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity, now time.Time) (int, []uuid.UUID, error)
+	// CommitSync stages inline records. deleteIdentities is only honoured for
+	// incremental sessions.
+	CommitSync(ctx context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity, now time.Time) (int, error)
 	List(ctx context.Context, userID, after uuid.UUID, limit int) ([]model.FlightLog, bool, error)
+	ListIdentities(ctx context.Context, userID, after uuid.UUID, limit int) ([]model.FlightLogIdentity, bool, error)
 }
 
 type GormFlightLogRepository struct {
@@ -329,9 +335,9 @@ func (r *GormFlightLogRepository) SyncArchivePlan(ctx context.Context, userID, s
 	return records, session.ExpectedCount, false, nil
 }
 
-func (r *GormFlightLogRepository) CommitSyncArchives(ctx context.Context, userID, syncID uuid.UUID, now time.Time) (int, []uuid.UUID, error) {
+func (r *GormFlightLogRepository) CommitSyncArchives(ctx context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity, now time.Time) (int, []uuid.UUID, error) {
 	var synced int
-	var previousArchiveIDs []uuid.UUID
+	var staleArchiveIDs []uuid.UUID
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockFlightLogOwner(tx, userID); err != nil {
 			return err
@@ -356,16 +362,21 @@ func (r *GormFlightLogRepository) CommitSyncArchives(ctx context.Context, userID
 		if session.StagedCount != session.ExpectedCount || int(recordCount) != session.ExpectedCount || session.NextBatchIndex != session.ExpectedCount {
 			return ErrFlightLogSyncConflict
 		}
-		var oldRows []model.FlightLog
-		if err := tx.Select("archive_id").Where("user_id = ? AND archive_id IS NOT NULL", userID).Find(&oldRows).Error; err != nil {
+		replacedArchiveIDs, err := replacedArchiveIDsTx(tx, userID, syncID, session.Incremental)
+		if err != nil {
 			return err
 		}
-		for _, row := range oldRows {
-			if row.ArchiveID != nil {
-				previousArchiveIDs = append(previousArchiveIDs, *row.ArchiveID)
+		staleArchiveIDs = append(staleArchiveIDs, replacedArchiveIDs...)
+		if session.Incremental {
+			if err := upsertFlightLogsFromSyncTx(tx, userID, syncID); err != nil {
+				return err
 			}
-		}
-		if err := replaceFlightLogsFromSyncTx(tx, userID, syncID); err != nil {
+			removedArchiveIDs, err := deleteFlightLogIdentitiesTx(tx, userID, deleteIdentities)
+			if err != nil {
+				return err
+			}
+			staleArchiveIDs = append(staleArchiveIDs, removedArchiveIDs...)
+		} else if err := replaceFlightLogsFromSyncTx(tx, userID, syncID); err != nil {
 			return err
 		}
 		committedAt := now
@@ -382,10 +393,67 @@ func (r *GormFlightLogRepository) CommitSyncArchives(ctx context.Context, userID
 	if err != nil {
 		return 0, nil, err
 	}
-	return synced, previousArchiveIDs, nil
+	return synced, staleArchiveIDs, nil
 }
 
-func (r *GormFlightLogRepository) CommitSync(ctx context.Context, userID, syncID uuid.UUID, now time.Time) (int, error) {
+// replacedArchiveIDsTx returns the archive IDs of the stored records that the
+// given sync session is about to overwrite. For a full-snapshot session every
+// stored archive is replaced (or deleted), while an incremental session only
+// touches the records it actually stages.
+func replacedArchiveIDsTx(tx *gorm.DB, userID, syncID uuid.UUID, incremental bool) ([]uuid.UUID, error) {
+	var rows []model.FlightLog
+	query := tx.Select("archive_id").Where("user_id = ? AND archive_id IS NOT NULL", userID)
+	if incremental {
+		query = query.Where(`
+			EXISTS (
+				SELECT 1
+				FROM flight_log_sync_records AS staged
+				WHERE staged.sync_id = ?
+				  AND staged.user_id = flight_logs.user_id
+				  AND staged.started_at = flight_logs.started_at
+				  AND staged.point_count = flight_logs.point_count
+			)
+		`, syncID)
+	}
+	if err := query.Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	archiveIDs := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		if row.ArchiveID != nil && *row.ArchiveID != uuid.Nil {
+			archiveIDs = append(archiveIDs, *row.ArchiveID)
+		}
+	}
+	return archiveIDs, nil
+}
+
+// deleteFlightLogIdentitiesTx removes the stored records matching identities
+// that no longer exist on the client and returns their archive IDs so the
+// caller can unlink the backing files.
+func deleteFlightLogIdentitiesTx(tx *gorm.DB, userID uuid.UUID, identities []model.FlightLogIdentity) ([]uuid.UUID, error) {
+	archiveIDs := make([]uuid.UUID, 0, len(identities))
+	for _, identity := range identities {
+		var existing model.FlightLog
+		err := tx.Select("id", "archive_id").
+			Where("user_id = ? AND started_at = ? AND point_count = ?", userID, identity.StartedAt, identity.PointCount).
+			First(&existing).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := tx.Where("id = ? AND user_id = ?", existing.ID, userID).Delete(&model.FlightLog{}).Error; err != nil {
+			return nil, err
+		}
+		if existing.ArchiveID != nil && *existing.ArchiveID != uuid.Nil {
+			archiveIDs = append(archiveIDs, *existing.ArchiveID)
+		}
+	}
+	return archiveIDs, nil
+}
+
+func (r *GormFlightLogRepository) CommitSync(ctx context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity, now time.Time) (int, error) {
 	var synced int
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := lockFlightLogOwner(tx, userID); err != nil {
@@ -418,7 +486,14 @@ func (r *GormFlightLogRepository) CommitSync(ctx context.Context, userID, syncID
 			return ErrFlightLogSyncConflict
 		}
 
-		if err := replaceFlightLogsFromSyncTx(tx, userID, syncID); err != nil {
+		if syncSession.Incremental {
+			if err := upsertFlightLogsFromSyncTx(tx, userID, syncID); err != nil {
+				return err
+			}
+			if _, err := deleteFlightLogIdentitiesTx(tx, userID, deleteIdentities); err != nil {
+				return err
+			}
+		} else if err := replaceFlightLogsFromSyncTx(tx, userID, syncID); err != nil {
 			return err
 		}
 		if err := tx.Where("sync_id = ? AND user_id = ?", syncID, userID).Delete(&model.FlightLogSyncRecord{}).Error; err != nil {
@@ -456,6 +531,13 @@ func replaceFlightLogsFromSyncTx(tx *gorm.DB, userID, syncID uuid.UUID) error {
 	`, userID, syncID, userID).Error; err != nil {
 		return err
 	}
+	return upsertFlightLogsFromSyncTx(tx, userID, syncID)
+}
+
+// upsertFlightLogsFromSyncTx stores (or refreshes) the staged records without
+// touching rows the client did not send, which is what makes an incremental
+// sync session additive instead of a snapshot replacement.
+func upsertFlightLogsFromSyncTx(tx *gorm.DB, userID, syncID uuid.UUID) error {
 	return tx.Exec(`
 		INSERT INTO flight_logs (id, user_id, started_at, point_count, data, archive_id, created_at)
 		SELECT COALESCE(staged.archive_id, staged.staged_id), staged.user_id, staged.started_at, staged.point_count, staged.data, staged.archive_id, CURRENT_TIMESTAMP
@@ -475,6 +557,28 @@ func lockFlightLogOwner(tx *gorm.DB, userID uuid.UUID) error {
 	var user model.User
 	return tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 		Select("id").First(&user, "id = ?", userID).Error
+}
+
+// ListIdentities returns the identity of the account's stored records without
+// loading their payloads, so clients can compute an incremental upload delta
+// cheaply.
+func (r *GormFlightLogRepository) ListIdentities(ctx context.Context, userID, after uuid.UUID, limit int) ([]model.FlightLogIdentity, bool, error) {
+	identities := make([]model.FlightLogIdentity, 0, limit+1)
+	query := r.db.WithContext(ctx).
+		Model(&model.FlightLog{}).
+		Select("id", "started_at", "point_count").
+		Where("user_id = ?", userID)
+	if after != uuid.Nil {
+		query = query.Where("id < ?", after)
+	}
+	if err := query.Order("id DESC").Limit(limit + 1).Find(&identities).Error; err != nil {
+		return nil, false, err
+	}
+	hasMore := len(identities) > limit
+	if hasMore {
+		identities = identities[:limit]
+	}
+	return identities, hasMore, nil
 }
 
 func (r *GormFlightLogRepository) List(ctx context.Context, userID, after uuid.UUID, limit int) ([]model.FlightLog, bool, error) {

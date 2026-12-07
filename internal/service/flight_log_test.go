@@ -19,6 +19,7 @@ type flightLogTestRepository struct {
 	userID         uuid.UUID
 	logs           []model.FlightLog
 	limit          int
+	identityLimit  int
 	replaceCall    int
 	syncs          map[uuid.UUID]*model.FlightLogSync
 	batches        map[uuid.UUID]map[int][]model.FlightLog
@@ -133,7 +134,7 @@ func (r *flightLogTestRepository) SyncArchivePlan(_ context.Context, userID, syn
 	return records, session.ExpectedCount, false, nil
 }
 
-func (r *flightLogTestRepository) CommitSyncArchives(_ context.Context, userID, syncID uuid.UUID, now time.Time) (int, []uuid.UUID, error) {
+func (r *flightLogTestRepository) CommitSyncArchives(_ context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity, now time.Time) (int, []uuid.UUID, error) {
 	session := r.syncs[syncID]
 	if session == nil || session.UserID != userID || !session.ExpiresAt.After(now) {
 		return 0, nil, ErrFlightLogSyncNotFound
@@ -143,12 +144,6 @@ func (r *flightLogTestRepository) CommitSyncArchives(_ context.Context, userID, 
 	}
 	if session.StagedCount != session.ExpectedCount {
 		return 0, nil, ErrFlightLogSyncConflict
-	}
-	var oldArchives []uuid.UUID
-	for _, log := range r.logs {
-		if log.ArchiveID != nil {
-			oldArchives = append(oldArchives, *log.ArchiveID)
-		}
 	}
 	logs := make([]model.FlightLog, session.ExpectedCount)
 	for index := 0; index < session.ExpectedCount; index++ {
@@ -165,14 +160,24 @@ func (r *flightLogTestRepository) CommitSyncArchives(_ context.Context, userID, 
 			ArchiveID:  record.ArchiveID,
 		}
 	}
-	r.userID, r.logs = userID, logs
-	r.replaceCall++
+	var oldArchives []uuid.UUID
+	if session.Incremental {
+		oldArchives = r.archiveIDsOfReplaced(logs)
+		r.mergeLogs(userID, logs)
+	} else {
+		oldArchives = r.allArchiveIDs()
+		r.userID, r.logs = userID, logs
+		r.replaceCall++
+	}
+	if session.Incremental {
+		oldArchives = append(oldArchives, r.deleteIdentities(userID, deleteIdentities)...)
+	}
 	committedAt := now
 	session.CommittedAt = &committedAt
 	return len(logs), oldArchives, nil
 }
 
-func (r *flightLogTestRepository) CommitSync(_ context.Context, userID, syncID uuid.UUID, now time.Time) (int, error) {
+func (r *flightLogTestRepository) CommitSync(_ context.Context, userID, syncID uuid.UUID, deleteIdentities []model.FlightLogIdentity, now time.Time) (int, error) {
 	session := r.syncs[syncID]
 	if session == nil || session.UserID != userID || !session.ExpiresAt.After(now) {
 		return 0, ErrFlightLogSyncNotFound
@@ -194,17 +199,103 @@ func (r *flightLogTestRepository) CommitSync(_ context.Context, userID, syncID u
 		}
 		logs = append(logs, batch...)
 	}
-	r.userID = userID
-	r.logs = logs
-	r.replaceCall++
+	if session.Incremental {
+		r.mergeLogs(userID, logs)
+		r.deleteIdentities(userID, deleteIdentities)
+	} else {
+		r.userID = userID
+		r.logs = logs
+		r.replaceCall++
+	}
 	committedAt := now
 	session.CommittedAt = &committedAt
 	return len(logs), nil
 }
 
+func (r *flightLogTestRepository) allArchiveIDs() []uuid.UUID {
+	archives := make([]uuid.UUID, 0, len(r.logs))
+	for _, log := range r.logs {
+		if log.ArchiveID != nil {
+			archives = append(archives, *log.ArchiveID)
+		}
+	}
+	return archives
+}
+
+func (r *flightLogTestRepository) archiveIDsOfReplaced(logs []model.FlightLog) []uuid.UUID {
+	archives := make([]uuid.UUID, 0, len(logs))
+	for _, existing := range r.logs {
+		if existing.ArchiveID == nil {
+			continue
+		}
+		for _, replacement := range logs {
+			if existing.StartedAt.Equal(replacement.StartedAt) && existing.PointCount == replacement.PointCount {
+				archives = append(archives, *existing.ArchiveID)
+				break
+			}
+		}
+	}
+	return archives
+}
+
+func (r *flightLogTestRepository) mergeLogs(userID uuid.UUID, logs []model.FlightLog) {
+	merged := make([]model.FlightLog, 0, len(r.logs)+len(logs))
+	for _, existing := range r.logs {
+		replaced := false
+		for _, replacement := range logs {
+			if existing.StartedAt.Equal(replacement.StartedAt) && existing.PointCount == replacement.PointCount {
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			merged = append(merged, existing)
+		}
+	}
+	r.userID = userID
+	r.logs = append(merged, logs...)
+	r.replaceCall++
+}
+
+func (r *flightLogTestRepository) deleteIdentities(userID uuid.UUID, identities []model.FlightLogIdentity) []uuid.UUID {
+	if len(identities) == 0 {
+		return nil
+	}
+	removed := make([]uuid.UUID, 0, len(identities))
+	kept := make([]model.FlightLog, 0, len(r.logs))
+	for _, existing := range r.logs {
+		matched := false
+		for _, identity := range identities {
+			if existing.StartedAt.Equal(identity.StartedAt) && existing.PointCount == identity.PointCount {
+				matched = true
+				break
+			}
+		}
+		if matched {
+			if existing.ArchiveID != nil {
+				removed = append(removed, *existing.ArchiveID)
+			}
+			continue
+		}
+		kept = append(kept, existing)
+	}
+	r.userID = userID
+	r.logs = kept
+	return removed
+}
+
 func (r *flightLogTestRepository) List(_ context.Context, userID, _ uuid.UUID, limit int) ([]model.FlightLog, bool, error) {
 	r.userID, r.limit = userID, limit
 	return r.logs, false, nil
+}
+
+func (r *flightLogTestRepository) ListIdentities(_ context.Context, userID, _ uuid.UUID, limit int) ([]model.FlightLogIdentity, bool, error) {
+	r.userID, r.identityLimit = userID, limit
+	identities := make([]model.FlightLogIdentity, 0, len(r.logs))
+	for _, log := range r.logs {
+		identities = append(identities, model.FlightLogIdentity{ID: log.ID, StartedAt: log.StartedAt, PointCount: log.PointCount})
+	}
+	return identities, false, nil
 }
 
 func makeFlightPackage(t *testing.T, flightJSON []byte) []byte {
@@ -242,7 +333,7 @@ func TestFlightArchiveSyncStoresGuidNamedZipAndListsFlightJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal flight: %v", err)
 	}
-	syncID, err := logs.BeginSync(context.Background(), userID, 1)
+	syncID, err := logs.BeginSync(context.Background(), userID, 1, false)
 	if err != nil {
 		t.Fatalf("BeginSync() error = %v", err)
 	}
@@ -259,7 +350,7 @@ func TestFlightArchiveSyncStoresGuidNamedZipAndListsFlightJSON(t *testing.T) {
 		t.Fatalf("archive became visible before sync commit: stat error = %v", err)
 	}
 
-	synced, err := logs.CommitSync(context.Background(), userID, syncID)
+	synced, err := logs.CommitSync(context.Background(), userID, syncID, nil)
 	if err != nil || synced != 1 {
 		t.Fatalf("CommitSync() = %d, %v; want 1, nil", synced, err)
 	}
@@ -285,7 +376,7 @@ func TestFlightArchiveSyncStoresGuidNamedZipAndListsFlightJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal updated flight: %v", err)
 	}
-	nextSyncID, err := logs.BeginSync(context.Background(), userID, 1)
+	nextSyncID, err := logs.BeginSync(context.Background(), userID, 1, false)
 	if err != nil {
 		t.Fatalf("BeginSync(replacement) error = %v", err)
 	}
@@ -293,7 +384,7 @@ func TestFlightArchiveSyncStoresGuidNamedZipAndListsFlightJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UploadSyncFlightArchive(replacement) error = %v", err)
 	}
-	if synced, err := logs.CommitSync(context.Background(), userID, nextSyncID); err != nil || synced != 1 {
+	if synced, err := logs.CommitSync(context.Background(), userID, nextSyncID, nil); err != nil || synced != 1 {
 		t.Fatalf("CommitSync(replacement) = %d, %v; want 1, nil", synced, err)
 	}
 	if len(repository.logs) != 1 || repository.logs[0].ArchiveID == nil || *repository.logs[0].ArchiveID != newArchiveID {
@@ -320,7 +411,7 @@ func TestFlightArchiveSyncRejectsMalformedOrDuplicateFlightPackages(t *testing.T
 	flightJSON, _ := json.Marshal(map[string]any{
 		"startTime": start.UnixMilli(), "endTime": start.Add(time.Minute).UnixMilli(), "pointCount": 2,
 	})
-	syncID, err := logs.BeginSync(context.Background(), userID, 2)
+	syncID, err := logs.BeginSync(context.Background(), userID, 2, false)
 	if err != nil {
 		t.Fatalf("BeginSync() error = %v", err)
 	}
@@ -420,7 +511,7 @@ func TestFlightLogStagedSyncCommitsOnlyCompleteSnapshots(t *testing.T) {
 		"startTime": secondStart.UnixMilli(), "endTime": secondStart.Add(time.Minute).UnixMilli(), "pointCount": 3,
 	})
 
-	syncID, err := logs.BeginSync(context.Background(), userID, 2)
+	syncID, err := logs.BeginSync(context.Background(), userID, 2, false)
 	if err != nil {
 		t.Fatalf("BeginSync() error = %v", err)
 	}
@@ -430,7 +521,7 @@ func TestFlightLogStagedSyncCommitsOnlyCompleteSnapshots(t *testing.T) {
 	if err := logs.UploadSyncBatch(context.Background(), userID, syncID, 0, []json.RawMessage{first}); err != nil {
 		t.Fatalf("idempotent UploadSyncBatch(0) error = %v", err)
 	}
-	if _, err := logs.CommitSync(context.Background(), userID, syncID); !errors.Is(err, ErrFlightLogSyncConflict) {
+	if _, err := logs.CommitSync(context.Background(), userID, syncID, nil); !errors.Is(err, ErrFlightLogSyncConflict) {
 		t.Fatalf("incomplete CommitSync() error = %v, want conflict", err)
 	}
 	if repository.replaceCall != 0 || len(repository.logs) != 1 || repository.logs[0].Data != `{"keep":true}` {
@@ -439,10 +530,10 @@ func TestFlightLogStagedSyncCommitsOnlyCompleteSnapshots(t *testing.T) {
 	if err := logs.UploadSyncBatch(context.Background(), userID, syncID, 1, []json.RawMessage{second}); err != nil {
 		t.Fatalf("UploadSyncBatch(1) error = %v", err)
 	}
-	if synced, err := logs.CommitSync(context.Background(), userID, syncID); err != nil || synced != 2 {
+	if synced, err := logs.CommitSync(context.Background(), userID, syncID, nil); err != nil || synced != 2 {
 		t.Fatalf("CommitSync() = %d, %v; want 2, nil", synced, err)
 	}
-	if synced, err := logs.CommitSync(context.Background(), userID, syncID); err != nil || synced != 2 {
+	if synced, err := logs.CommitSync(context.Background(), userID, syncID, nil); err != nil || synced != 2 {
 		t.Fatalf("idempotent CommitSync() = %d, %v; want 2, nil", synced, err)
 	}
 	if repository.replaceCall != 1 || len(repository.logs) != 2 {
@@ -454,11 +545,11 @@ func TestFlightLogStagedSyncSupportsEmptySnapshot(t *testing.T) {
 	repository := &flightLogTestRepository{logs: []model.FlightLog{{Data: `{"old":true}`}}}
 	logs := NewFlightLogService(repository)
 	userID := uuid.New()
-	syncID, err := logs.BeginSync(context.Background(), userID, 0)
+	syncID, err := logs.BeginSync(context.Background(), userID, 0, false)
 	if err != nil {
 		t.Fatalf("BeginSync(empty) error = %v", err)
 	}
-	if synced, err := logs.CommitSync(context.Background(), userID, syncID); err != nil || synced != 0 {
+	if synced, err := logs.CommitSync(context.Background(), userID, syncID, nil); err != nil || synced != 0 {
 		t.Fatalf("CommitSync(empty) = %d, %v; want 0, nil", synced, err)
 	}
 	if repository.replaceCall != 1 || repository.logs == nil || len(repository.logs) != 0 {
@@ -471,7 +562,7 @@ func TestFlightLogStagedSyncRejectsDuplicateIdentityAcrossBatches(t *testing.T) 
 	logs := NewFlightLogService(repository)
 	userID := uuid.New()
 	flight := json.RawMessage(`{"startTime":1700000000000,"endTime":1700000001000,"pointCount":1}`)
-	syncID, err := logs.BeginSync(context.Background(), userID, 2)
+	syncID, err := logs.BeginSync(context.Background(), userID, 2, false)
 	if err != nil {
 		t.Fatalf("BeginSync() error = %v", err)
 	}
@@ -505,5 +596,56 @@ func TestFlightLogListUsesFixedBoundedPage(t *testing.T) {
 	}
 	if repository.userID != userID || repository.limit != FlightLogPageSize {
 		t.Fatalf("list user/limit = %s/%d", repository.userID, repository.limit)
+	}
+	if _, _, err := logs.ListIdentities(context.Background(), userID, uuid.Nil); err != nil {
+		t.Fatalf("ListIdentities() error = %v", err)
+	}
+	if repository.identityLimit != FlightLogIdentityPageSize {
+		t.Fatalf("identity list limit = %d", repository.identityLimit)
+	}
+}
+
+func TestFlightLogIncrementalSyncKeepsExistingRecordsAndPrunesDeleted(t *testing.T) {
+	existingStart := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Millisecond)
+	staleStart := time.Now().UTC().Add(-4 * time.Hour).Truncate(time.Millisecond)
+	repository := &flightLogTestRepository{logs: []model.FlightLog{
+		{ID: uuid.New(), StartedAt: existingStart, PointCount: 2, Data: `{"keep":true}`},
+		{ID: uuid.New(), StartedAt: staleStart, PointCount: 2, Data: `{"stale":true}`},
+	}}
+	logs := NewFlightLogService(repository)
+	userID := uuid.New()
+	newStart := time.Now().UTC().Add(-time.Hour).Truncate(time.Millisecond)
+	flight, _ := json.Marshal(map[string]any{
+		"startTime": newStart.UnixMilli(), "endTime": newStart.Add(time.Minute).UnixMilli(), "pointCount": 2,
+	})
+
+	syncID, err := logs.BeginSync(context.Background(), userID, 1, true)
+	if err != nil {
+		t.Fatalf("BeginSync(incremental) error = %v", err)
+	}
+	if err := logs.UploadSyncBatch(context.Background(), userID, syncID, 0, []json.RawMessage{flight}); err != nil {
+		t.Fatalf("UploadSyncBatch() error = %v", err)
+	}
+	removed := []model.FlightLogIdentity{{StartedAt: staleStart, PointCount: 2}}
+	if synced, err := logs.CommitSync(context.Background(), userID, syncID, removed); err != nil || synced != 1 {
+		t.Fatalf("CommitSync(incremental) = %d, %v; want 1, nil", synced, err)
+	}
+	if len(repository.logs) != 2 {
+		t.Fatalf("incremental commit stored %d records: %#v", len(repository.logs), repository.logs)
+	}
+	var keptExisting, keptNew bool
+	for _, log := range repository.logs {
+		switch {
+		case log.StartedAt.Equal(existingStart):
+			keptExisting = true
+		case log.StartedAt.Equal(newStart):
+			keptNew = true
+		}
+	}
+	if !keptExisting || !keptNew {
+		t.Fatalf("incremental commit dropped records: %#v", repository.logs)
+	}
+	if synced, err := logs.CommitSync(context.Background(), userID, syncID, nil); err != nil || synced != 1 {
+		t.Fatalf("idempotent incremental CommitSync() = %d, %v; want 1, nil", synced, err)
 	}
 }
