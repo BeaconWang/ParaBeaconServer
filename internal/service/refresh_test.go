@@ -23,12 +23,6 @@ func (r *memoryRefreshTokens) CreateSession(_ context.Context, token *model.Refr
 	if token.ID == uuid.Nil {
 		token.ID = uuid.New()
 	}
-	now := time.Now().UTC()
-	for _, current := range r.byHash {
-		if current.UserID == token.UserID && current.RevokedAt == nil {
-			current.RevokedAt = &now
-		}
-	}
 	r.byHash[token.TokenHash] = token
 	return nil
 }
@@ -53,6 +47,19 @@ func (r *memoryRefreshTokens) Revoke(_ context.Context, tokenHash string, now ti
 		current.RevokedAt = &now
 	}
 	return nil
+}
+
+func (r *memoryRefreshTokens) RevokeOtherSessions(_ context.Context, userID, keepSessionID uuid.UUID, now time.Time) (int64, error) {
+	var revoked int64
+	for _, current := range r.byHash {
+		if current.UserID != userID || current.ID == keepSessionID || current.RevokedAt != nil {
+			continue
+		}
+		revokedAt := now
+		current.RevokedAt = &revokedAt
+		revoked++
+	}
+	return revoked, nil
 }
 
 func (r *memoryRefreshTokens) IsActiveSession(_ context.Context, sessionID, userID uuid.UUID, now time.Time) (bool, error) {
@@ -127,7 +134,7 @@ func TestAuthServiceRotatesPersistentRefreshTokens(t *testing.T) {
 	}
 }
 
-func TestSecondLoginInvalidatesPreviousSession(t *testing.T) {
+func TestSecondLoginKeepsPreviousDeviceSignedIn(t *testing.T) {
 	ctx := context.Background()
 	users := newMemoryUsers()
 	refreshTokens := newMemoryRefreshTokens()
@@ -162,14 +169,78 @@ func TestSecondLoginInvalidatesPreviousSession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parse second session ID: %v", err)
 	}
-	if active, err := refreshTokens.IsActiveSession(ctx, firstSessionID, user.ID, time.Now().UTC()); err != nil || active {
-		t.Fatalf("first session active after second login = %v, error = %v; want inactive", active, err)
+	if firstSessionID == secondSessionID {
+		t.Fatal("second login reused the first device's session")
+	}
+	if active, err := refreshTokens.IsActiveSession(ctx, firstSessionID, user.ID, time.Now().UTC()); err != nil || !active {
+		t.Fatalf("first session active after second login = %v, error = %v; want active", active, err)
 	}
 	if active, err := refreshTokens.IsActiveSession(ctx, secondSessionID, user.ID, time.Now().UTC()); err != nil || !active {
 		t.Fatalf("second session active = %v, error = %v", active, err)
 	}
-	if _, err := auth.Refresh(ctx, first.RefreshToken); !errors.Is(err, ErrInvalidRefresh) {
-		t.Fatalf("refresh from previous client error = %v, want ErrInvalidRefresh", err)
+	if _, err := auth.Refresh(ctx, first.RefreshToken); err != nil {
+		t.Fatalf("refresh from previous device error = %v, want success", err)
+	}
+	if _, err := auth.Refresh(ctx, second.RefreshToken); err != nil {
+		t.Fatalf("refresh from second device error = %v, want success", err)
+	}
+}
+
+func TestLogoutOtherSessionsKeepsCurrentDeviceSignedIn(t *testing.T) {
+	ctx := context.Background()
+	users := newMemoryUsers()
+	refreshTokens := newMemoryRefreshTokens()
+	tokens := utils.NewTokenManager("0123456789abcdef0123456789abcdef", "test-issuer", time.Minute)
+	auth := NewAuthService(users, tokens, refreshTokens)
+	user, err := auth.Register(ctx, "multi_pilot", "", "unique-passphrase")
+	if err != nil {
+		t.Fatalf("Register() error = %v", err)
+	}
+	first, err := auth.Login(ctx, "multi_pilot", "unique-passphrase")
+	if err != nil {
+		t.Fatalf("first Login() error = %v", err)
+	}
+	second, err := auth.Login(ctx, "multi_pilot", "unique-passphrase")
+	if err != nil {
+		t.Fatalf("second Login() error = %v", err)
+	}
+	third, err := auth.Login(ctx, "multi_pilot", "unique-passphrase")
+	if err != nil {
+		t.Fatalf("third Login() error = %v", err)
+	}
+	thirdClaims, err := tokens.Parse(third.Token)
+	if err != nil {
+		t.Fatalf("parse third access token: %v", err)
+	}
+	thirdSessionID, err := uuid.Parse(thirdClaims.SessionID)
+	if err != nil {
+		t.Fatalf("parse third session ID: %v", err)
+	}
+
+	revoked, err := auth.LogoutOtherSessions(ctx, user.ID, thirdSessionID)
+	if err != nil {
+		t.Fatalf("LogoutOtherSessions() error = %v", err)
+	}
+	if revoked != 2 {
+		t.Fatalf("revoked sessions = %d, want 2", revoked)
+	}
+	again, err := auth.LogoutOtherSessions(ctx, user.ID, thirdSessionID)
+	if err != nil {
+		t.Fatalf("second LogoutOtherSessions() error = %v", err)
+	}
+	if again != 0 {
+		t.Fatalf("revoked sessions after repeat = %d, want 0", again)
+	}
+	if active, err := refreshTokens.IsActiveSession(ctx, thirdSessionID, user.ID, time.Now().UTC()); err != nil || !active {
+		t.Fatalf("current session active = %v, error = %v; want active", active, err)
+	}
+	if _, err := auth.Refresh(ctx, third.RefreshToken); err != nil {
+		t.Fatalf("refresh from current device error = %v, want success", err)
+	}
+	for name, token := range map[string]string{"first": first.RefreshToken, "second": second.RefreshToken} {
+		if _, err := auth.Refresh(ctx, token); !errors.Is(err, ErrInvalidRefresh) {
+			t.Fatalf("%s device refresh error = %v, want ErrInvalidRefresh", name, err)
+		}
 	}
 }
 

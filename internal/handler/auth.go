@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/parabeacon/server/internal/middleware"
 	"github.com/parabeacon/server/internal/repository"
 	"github.com/parabeacon/server/internal/service"
 )
@@ -165,4 +167,42 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		return
 	}
 	c.Status(http.StatusNoContent)
+}
+
+// LogoutOthers ends every session of the account except the one that issued the
+// calling access token, which backs the app's "sign out other devices" action.
+func (h *AuthHandler) LogoutOthers(c *gin.Context) {
+	userID, ok := authenticatedUserID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	sessionID, ok := authenticatedSessionID(c)
+	if !ok {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	revoked, err := h.auth.LogoutOtherSessions(c.Request.Context(), userID, sessionID)
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidRefresh) {
+			respondError(c, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if errors.Is(err, service.ErrSessionUnavailable) {
+			respondError(c, http.StatusServiceUnavailable, "session management unavailable")
+			return
+		}
+		respondInternalError(c)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"revoked_sessions": revoked})
+}
+
+func authenticatedSessionID(c *gin.Context) (uuid.UUID, bool) {
+	value, ok := c.Get(middleware.AuthenticatedSessionIDKey)
+	if !ok {
+		return uuid.Nil, false
+	}
+	sessionID, ok := value.(uuid.UUID)
+	return sessionID, ok && sessionID != uuid.Nil
 }

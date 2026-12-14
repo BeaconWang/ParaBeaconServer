@@ -12,7 +12,10 @@ import (
 	"github.com/parabeacon/server/pkg/utils"
 )
 
-const AuthenticatedUserIDKey = "authenticated_user_id"
+const (
+	AuthenticatedUserIDKey    = "authenticated_user_id"
+	AuthenticatedSessionIDKey = "authenticated_session_id"
+)
 
 var (
 	errUnauthorized          = errors.New("unauthorized")
@@ -55,6 +58,9 @@ func authenticateUser(c *gin.Context, tokens *utils.TokenManager, validators ...
 		if !active {
 			return uuid.Nil, errUnauthorized
 		}
+		// Handlers that act on the calling session (such as signing the other
+		// devices out) need the session id, which only the token carries.
+		c.Set(AuthenticatedSessionIDKey, sessionID)
 	}
 	c.Set(AuthenticatedUserIDKey, userID)
 	return userID, nil

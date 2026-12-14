@@ -58,6 +58,8 @@ curl.exe -i -X POST http://localhost:8080/api/v1/auth/login -H 'Content-Type: ap
 
 When the access token is close to expiry, exchange the refresh token at `POST /api/v1/auth/refresh` with `{"refresh_token":"…"}`. A successful refresh within 60 days returns a new access token and a rotated refresh token with a new 60-day expiry; the previous refresh token is immediately invalidated. The session expires if its current refresh token is unused for more than 60 days. Store both tokens securely and never log or expose the refresh token. On sign-out, send the current refresh token to `POST /api/v1/auth/logout` to revoke it.
 
+Every sign-in creates its own session, so one account can stay signed in on several devices at once: signing in on a new device leaves the other devices signed in, and signing out only ends the calling session. A password change ends every session. To end the other sessions from a device that should stay signed in, send its bearer token to `POST /api/v1/auth/logout-others`; the response reports how many sessions were revoked.
+
 ### Authenticated profile
 
 Pass the login token as a bearer token:

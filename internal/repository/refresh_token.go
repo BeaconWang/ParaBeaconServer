@@ -17,6 +17,7 @@ type RefreshTokenRepository interface {
 	CreateSession(ctx context.Context, token *model.RefreshToken) error
 	Rotate(ctx context.Context, tokenHash string, now time.Time, replacement *model.RefreshToken) (uuid.UUID, error)
 	Revoke(ctx context.Context, tokenHash string, now time.Time) error
+	RevokeOtherSessions(ctx context.Context, userID, keepSessionID uuid.UUID, now time.Time) (int64, error)
 	IsActiveSession(ctx context.Context, sessionID, userID uuid.UUID, now time.Time) (bool, error)
 }
 
@@ -41,12 +42,9 @@ func (r *GormRefreshTokenRepository) CreateSession(ctx context.Context, token *m
 		if token.ExpectedPasswordHash != "" && user.PasswordHash != token.ExpectedPasswordHash {
 			return ErrPasswordChanged
 		}
-		now := time.Now().UTC()
-		if err := tx.Model(&model.RefreshToken{}).
-			Where("user_id = ? AND revoked_at IS NULL", token.UserID).
-			Update("revoked_at", now).Error; err != nil {
-			return err
-		}
+		// Every device keeps its own session: signing in on a second device must
+		// not sign the first one out. Sessions end through Logout,
+		// RevokeOtherSessions or a password change instead.
 		return tx.Create(token).Error
 	})
 }
@@ -102,6 +100,19 @@ func (r *GormRefreshTokenRepository) Revoke(ctx context.Context, tokenHash strin
 		Model(&model.RefreshToken{}).
 		Where("token_hash = ? AND revoked_at IS NULL", tokenHash).
 		Update("revoked_at", now).Error
+}
+
+// RevokeOtherSessions ends every active session of the account except the one
+// identified by keepSessionID, which is the session that made the request.
+func (r *GormRefreshTokenRepository) RevokeOtherSessions(ctx context.Context, userID, keepSessionID uuid.UUID, now time.Time) (int64, error) {
+	query := r.db.WithContext(ctx).
+		Model(&model.RefreshToken{}).
+		Where("user_id = ? AND revoked_at IS NULL", userID)
+	if keepSessionID != uuid.Nil {
+		query = query.Where("id <> ?", keepSessionID)
+	}
+	result := query.Update("revoked_at", now)
+	return result.RowsAffected, result.Error
 }
 
 func (r *GormRefreshTokenRepository) IsActiveSession(ctx context.Context, sessionID, userID uuid.UUID, now time.Time) (bool, error) {

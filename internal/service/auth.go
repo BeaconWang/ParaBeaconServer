@@ -36,6 +36,7 @@ var (
 	ErrInvalidInput              = errors.New("invalid registration input")
 	ErrNotFound                  = errors.New("user not found")
 	ErrInvalidRefresh            = repository.ErrInvalidRefreshToken
+	ErrSessionUnavailable        = errors.New("session management unavailable")
 )
 
 const (
@@ -400,6 +401,20 @@ func (s *AuthService) Logout(ctx context.Context, rawRefreshToken string) error 
 		return nil
 	}
 	return s.refreshTokens.Revoke(ctx, hashRefreshToken(rawRefreshToken), time.Now().UTC())
+}
+
+// LogoutOtherSessions revokes every session of the account except the one that
+// issued the calling access token, so a pilot can drop the other devices while
+// staying signed in on the device in hand. The returned count reports how many
+// sessions were ended.
+func (s *AuthService) LogoutOtherSessions(ctx context.Context, userID, sessionID uuid.UUID) (int64, error) {
+	if userID == uuid.Nil || sessionID == uuid.Nil {
+		return 0, ErrInvalidRefresh
+	}
+	if s.refreshTokens == nil {
+		return 0, ErrSessionUnavailable
+	}
+	return s.refreshTokens.RevokeOtherSessions(ctx, userID, sessionID, time.Now().UTC())
 }
 
 func (s *AuthService) Profile(ctx context.Context, userID uuid.UUID) (*model.User, error) {

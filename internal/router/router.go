@@ -200,6 +200,7 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		protected.Use(middleware.RequireAuth(tokens, repository.NewRefreshTokenRepository(db)))
 		protected.GET("/user/profile", userHandler.Profile)
 		protected.GET("/user/permissions", accountGroupHandler.MyPermissions)
+		protected.POST("/auth/logout-others", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), authHandler.LogoutOthers)
 		protected.PATCH("/user/profile", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), userHandler.UpdateProfile)
 		protected.POST("/user/profile-image", middleware.NewFixedWindowLimiter(10, time.Hour, 10000).Middleware(), profileImageHandler.Upload)
 		protected.DELETE("/user/profile-image", middleware.NewFixedWindowLimiter(10, time.Hour, 10000).Middleware(), profileImageHandler.Remove)
