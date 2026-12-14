@@ -8,3 +8,6 @@
 /data/files/
 *.exe
 *.test
+
+# SSH keys (never commit private keys)
+/.ssh/
