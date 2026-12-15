@@ -24,6 +24,12 @@ func newHardenedEngine() *gin.Engine {
 	engine.POST("/api/v1/admin/airspace", readBody)
 	engine.POST("/api/v1/admin/app/releases", readBody)
 	engine.POST("/api/v1/files", readBody)
+	engine.POST("/api/v1/user/profile-image", readBody)
+	engine.POST("/api/v1/dashboard-layouts", readBody)
+	engine.POST("/api/v1/flight-logs", readBody)
+	engine.PUT("/api/v1/flight-logs/sync", readBody)
+	engine.PUT("/api/v1/flight-logs/syncs/:sync_id/batches/:batch_index", readBody)
+	engine.PUT("/api/v1/flight-logs/syncs/:sync_id/flights/:flight_index", readBody)
 	engine.POST("/api/v1/admin/account-groups", readBody)
 	return engine
 }
@@ -38,6 +44,31 @@ func TestHTTPHardeningAllowsLargeAirspaceUpload(t *testing.T) {
 		engine.ServeHTTP(response, request)
 		if response.Code != http.StatusOK {
 			t.Errorf("%s status = %d, want 200", path, response.Code)
+		}
+	}
+}
+
+func TestHTTPHardeningAllowsLargeUploadRoutesWithOwnLimits(t *testing.T) {
+	engine := newHardenedEngine()
+	body := bytes.Repeat([]byte("A"), 2<<20)
+
+	tests := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, "/api/v1/user/profile-image"},
+		{http.MethodPost, "/api/v1/dashboard-layouts"},
+		{http.MethodPost, "/api/v1/flight-logs"},
+		{http.MethodPut, "/api/v1/flight-logs/sync"},
+		{http.MethodPut, "/api/v1/flight-logs/syncs/7b8752b8-b790-4c49-960f-5d98d44b73ea/batches/0"},
+		{http.MethodPut, "/api/v1/flight-logs/syncs/7b8752b8-b790-4c49-960f-5d98d44b73ea/flights/1"},
+	}
+	for _, test := range tests {
+		request := httptest.NewRequest(test.method, test.path, bytes.NewReader(body))
+		response := httptest.NewRecorder()
+		engine.ServeHTTP(response, request)
+		if response.Code != http.StatusOK {
+			t.Errorf("%s %s status = %d, want 200", test.method, test.path, response.Code)
 		}
 	}
 }

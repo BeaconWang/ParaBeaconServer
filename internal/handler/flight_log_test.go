@@ -30,6 +30,7 @@ type flightLogHandlerTestService struct {
 	identityCalls    int
 	incremental      bool
 	deleteIdentities []model.FlightLogIdentity
+	archiveBytes     int
 }
 
 func (s *flightLogHandlerTestService) Import(_ context.Context, userID uuid.UUID, flights []json.RawMessage) (int, int, error) {
@@ -56,8 +57,13 @@ func (s *flightLogHandlerTestService) UploadSyncBatch(_ context.Context, userID,
 	return nil
 }
 
-func (s *flightLogHandlerTestService) UploadSyncFlightArchive(_ context.Context, userID, syncID uuid.UUID, flightIndex int, _ io.Reader) (uuid.UUID, error) {
+func (s *flightLogHandlerTestService) UploadSyncFlightArchive(_ context.Context, userID, syncID uuid.UUID, flightIndex int, source io.Reader) (uuid.UUID, error) {
+	body, err := io.ReadAll(source)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	s.userID, s.syncID, s.batchIndex = userID, syncID, flightIndex
+	s.archiveBytes = len(body)
 	s.batchCalls++
 	return uuid.New(), nil
 }
@@ -184,6 +190,32 @@ func TestFlightLogStagedSyncEndpointsUseAuthenticatedAccount(t *testing.T) {
 	engine.ServeHTTP(response, request)
 	if response.Code != http.StatusOK || service.commitCalls != 1 || service.userID != userID {
 		t.Fatalf("commit status=%d user=%s calls=%d body=%s", response.Code, service.userID, service.commitCalls, response.Body.String())
+	}
+}
+
+func TestFlightLogArchiveUploadAcceptsPackageLargerThanGlobalBodyCap(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	service := &flightLogHandlerTestService{}
+	userID := uuid.New()
+	syncID := uuid.New()
+	engine := gin.New()
+	engine.Use(middleware.HTTPHardening(nil))
+	engine.PUT("/api/v1/flight-logs/syncs/:sync_id/flights/:flight_index", func(c *gin.Context) {
+		c.Set(middleware.AuthenticatedUserIDKey, userID)
+		NewFlightLogHandler(service).UploadSyncFlightArchive(c)
+	})
+
+	const packageSize = 2 << 20
+	response := httptest.NewRecorder()
+	request := httptest.NewRequest(
+		http.MethodPut,
+		"/api/v1/flight-logs/syncs/"+syncID.String()+"/flights/1",
+		strings.NewReader(strings.Repeat("A", packageSize)),
+	)
+	request.Header.Set("Content-Type", "application/zip")
+	engine.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || service.archiveBytes != packageSize || service.batchIndex != 1 {
+		t.Fatalf("archive upload status=%d bytes=%d index=%d body=%s", response.Code, service.archiveBytes, service.batchIndex, response.Body.String())
 	}
 }
 
