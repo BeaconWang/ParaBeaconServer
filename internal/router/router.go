@@ -45,6 +45,7 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 	groupsPage := gin.WrapH(webapp.GroupsHandler())
 	filesPage := gin.WrapH(webapp.FilesHandler())
 	airspacePage := gin.WrapH(webapp.AirspaceHandler())
+	certificatePage := gin.WrapH(webapp.CertificateHandler())
 	i18nScript := gin.WrapH(webapp.I18nScriptHandler())
 	authScript := gin.WrapH(webapp.AuthScriptHandler())
 	engine.GET("/", homePage)
@@ -62,6 +63,8 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 	engine.GET("/files/", filesPage)
 	engine.GET("/airspace", airspacePage)
 	engine.GET("/airspace/", airspacePage)
+	engine.GET("/certificate", certificatePage)
+	engine.GET("/certificate/", certificatePage)
 	engine.GET("/assets/i18n.js", i18nScript)
 	engine.GET("/assets/auth.js", authScript)
 	engine.GET("/healthz", func(c *gin.Context) {
@@ -146,6 +149,7 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		return nil, err
 	}
 	airspaceHandler := handler.NewAirspaceHandler(airspaceService)
+	asfcHandler := handler.NewASFCHandler(service.NewASFCService())
 	v1 := engine.Group("/api/v1")
 	{
 		auth := v1.Group("/auth")
@@ -191,6 +195,17 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		v1.HEAD("/airspace", middleware.NewFixedWindowLimiter(120, time.Minute, 10000).Middleware(), airspaceHandler.Download)
 		v1.GET("/airspace/current", middleware.NewFixedWindowLimiter(120, time.Minute, 10000).Middleware(), airspaceHandler.CurrentFile)
 		v1.GET("/airspace/files/:filename", middleware.NewFixedWindowLimiter(120, time.Minute, 10000).Middleware(), airspaceHandler.DownloadFile)
+		// The ASFC certificate console relays fixed 57fly training endpoints.
+		// Routes that act on a pilot's ASFC account require the ASFC token in
+		// X-ASFC-Token; credentials and tokens are never persisted by the server.
+		v1.POST("/asfc/login", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), asfcHandler.Login)
+		v1.GET("/asfc/captcha", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), asfcHandler.Captcha)
+		v1.POST("/asfc/sms-code", middleware.NewFixedWindowLimiter(5, time.Minute, 10000).Middleware(), asfcHandler.SendSMSCode)
+		v1.GET("/asfc/profile", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), asfcHandler.Profile)
+		v1.GET("/asfc/certificate", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), asfcHandler.Certificate)
+		v1.GET("/asfc/coaches", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), asfcHandler.Coaches)
+		v1.POST("/asfc/uploads", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), asfcHandler.UploadImage)
+		v1.POST("/asfc/certificate", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), asfcHandler.ApplyCertificate)
 		// Dashboard layouts are published read-only: signed-out clients may list
 		// and download every pilot's layouts, while uploads, renames, deletes and
 		// likes stay behind authentication (see the protected routes below).

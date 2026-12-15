@@ -176,9 +176,43 @@ func TestHomeHandlerServesGuideWithSecurityPolicy(t *testing.T) {
 	if got := response.Header().Get("Content-Security-Policy"); got == "" {
 		t.Fatal("home page has no content security policy")
 	}
-	for _, marker := range []string{"ParaBeacon", "homePanelTitle", "homeFeatureOneTitle", "homeToolsTitle", `href="/files"`, `href="/airspace"`} {
+	for _, marker := range []string{"ParaBeacon", "homePanelTitle", "homeFeatureOneTitle", "homeToolsTitle", `href="/files"`, `href="/airspace"`, `href="/certificate"`, "homeCertificateTitle"} {
 		if !strings.Contains(response.Body.String(), marker) {
 			t.Errorf("home page does not contain %q", marker)
+		}
+	}
+}
+
+func TestCertificateHandlerServesASFCCertificateConsoleWithSecurityPolicy(t *testing.T) {
+	request := httptest.NewRequest("GET", "/certificate", nil)
+	response := httptest.NewRecorder()
+	CertificateHandler().ServeHTTP(response, request)
+	if response.Code != 200 {
+		t.Fatalf("status = %d", response.Code)
+	}
+	policy := response.Header().Get("Content-Security-Policy")
+	if policy == "" {
+		t.Fatal("certificate page has no content security policy")
+	}
+	if !strings.Contains(policy, "https://upload.57fly.com") || !strings.Contains(policy, "img-src 'self' data: blob: https://upload.57fly.com") {
+		t.Fatalf("content security policy = %q", policy)
+	}
+	for _, marker := range []string{
+		"Create an ASFC paragliding certificate",
+		`/api/v1/asfc/login`,
+		`/api/v1/asfc/captcha`,
+		`/api/v1/asfc/sms-code`,
+		`/api/v1/asfc/profile`,
+		`/api/v1/asfc/certificate`,
+		`/api/v1/asfc/coaches`,
+		`/api/v1/asfc/uploads`,
+		`X-ASFC-Token`,
+		`parabeacon-asfc-session`,
+		`id="license-file"`,
+		`id="group-file"`,
+	} {
+		if !strings.Contains(response.Body.String(), marker) {
+			t.Errorf("certificate page does not contain %q", marker)
 		}
 	}
 }
@@ -190,7 +224,7 @@ func TestI18nScriptTranslatesWorkspaceEntrances(t *testing.T) {
 	if response.Code != 200 {
 		t.Fatalf("status = %d", response.Code)
 	}
-	for _, marker := range []string{`airspaceFile: "Airspace file"`, `filesPage: "Shared files"`, `homeFilesAction`, `homeAirspaceAction`} {
+	for _, marker := range []string{`airspaceFile: "Airspace file"`, `filesPage: "Shared files"`, `certificatePage: "ASFC certificate"`, `homeCertificateAction`, `homeCertificateTitle`, `homeFilesAction`, `homeAirspaceAction`} {
 		if !strings.Contains(response.Body.String(), marker) {
 			t.Errorf("i18n script does not contain %q", marker)
 		}

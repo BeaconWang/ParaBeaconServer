@@ -1,0 +1,1971 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>ParaBeacon · ASFC certificate</title>
+  <style>
+    :root { color-scheme:dark; --bg:#07111f; --panel:#102039; --panel-2:#172b45; --panel-3:#0a1728; --line:#2b4666; --line-soft:#223a58; --muted:#9aacc5; --subtle:#7186a1; --text:#f3f7ff; --accent:#70e7c0; --accent-2:#8ca7ff; --sky:#58c8ff; --sky-soft:#58c8ff14; --danger:#ff9cab; --amber:#f6c879; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    html { min-height:100%; background:var(--bg); }
+    body { min-height:100dvh; margin:0; color:var(--text); background:radial-gradient(circle at 78% -12%, #254c75 0, transparent 34rem), radial-gradient(circle at -8% 60%, #123b53 0, transparent 30rem), var(--bg); font:15px/1.5 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    a { color:inherit; }
+    button, input, select { font-family:inherit; }
+    .shell { width:min(1240px, calc(100% - 48px)); margin:0 auto; padding:26px 0 54px; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; gap:22px; padding:2px 0 20px; border-bottom:1px solid #ffffff12; }
+    .brand { display:inline-flex; align-items:center; gap:12px; text-decoration:none; }
+    .brand-mark { display:grid; place-items:center; width:40px; height:40px; border:1px solid #b9ffe033; border-radius:13px; color:#06131a; background:var(--accent); box-shadow:0 0 26px #70e7c033; font-size:12px; font-weight:950; }
+    .brand-copy { display:grid; gap:1px; }
+    .brand-name { font-size:16px; font-weight:900; letter-spacing:-.03em; }
+    .brand-caption { color:var(--subtle); font-size:10px; font-weight:800; letter-spacing:.17em; text-transform:uppercase; }
+    nav { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+    nav a, nav button, .button { border:1px solid var(--line); border-radius:11px; padding:9px 12px; color:var(--text); background:#101d30cc; font-size:13px; font-weight:800; line-height:1.3; text-decoration:none; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:7px; transition:transform .18s, border-color .18s, background .18s, filter .18s; white-space:nowrap; }
+    nav a:hover, nav button:hover, .button:hover:not(:disabled) { border-color:var(--accent-2); background:#172944; transform:translateY(-1px); }
+    nav a.current { color:var(--sky); border-color:#58c8ff55; background:var(--sky-soft); }
+    .button.primary { border-color:transparent; color:#06131a; background:var(--accent); }
+    .button.primary:hover:not(:disabled) { background:#8af0d0; filter:none; }
+    .button.ghost { background:#0b1728aa; }
+    .button.small { border-radius:10px; padding:7px 10px; font-size:12px; font-weight:750; }
+    .button.big { padding:12px 18px; font-size:14px; border-radius:13px; }
+    button:disabled { cursor:not-allowed; opacity:.55; transform:none; }
+    .intro { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:28px; padding:42px 0 32px; }
+    .eyebrow { color:var(--sky); font-size:11px; font-weight:900; letter-spacing:.2em; text-transform:uppercase; }
+    h1 { max-width:780px; margin:12px 0 0; font-size:clamp(36px, 5vw, 64px); line-height:.98; letter-spacing:-.06em; }
+    .subtitle { max-width:740px; margin:17px 0 0; color:var(--muted); font-size:16px; line-height:1.6; }
+    .intro-meta { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+    .chip { display:inline-flex; align-items:center; gap:8px; padding:8px 11px; border:1px solid var(--line); border-radius:999px; background:#0b192bcc; color:var(--muted); font-size:12px; font-weight:700; white-space:nowrap; }
+    .chip::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--sky); box-shadow:0 0 12px var(--sky); }
+    .layout { display:grid; grid-template-columns:minmax(0, 1fr) 340px; gap:20px; align-items:start; }
+    .main-column, .side-column { display:grid; gap:18px; min-width:0; }
+    .side-column { position:sticky; top:20px; }
+    .panel { border:1px solid var(--line); border-radius:24px; background:linear-gradient(145deg, #172d49ee, #0d192bee); box-shadow:0 28px 80px #0000002e; padding:26px; }
+    .panel-head { display:flex; align-items:flex-start; gap:13px; margin-bottom:20px; }
+    .step-chip { display:grid; place-items:center; width:40px; height:40px; flex:none; border-radius:13px; border:1px solid #58c8ff3b; background:var(--sky-soft); color:var(--sky); font:800 12px/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    h2 { margin:0; font-size:22px; line-height:1.2; letter-spacing:-.035em; }
+    .panel-sub { margin:7px 0 0; color:var(--muted); font-size:13.5px; line-height:1.55; }
+    .login-inner { max-width:680px; }
+    .segmented { display:inline-flex; gap:4px; margin-bottom:18px; padding:4px; border:1px solid var(--line); border-radius:12px; background:#081426aa; }
+    .segmented button { border:0; border-radius:9px; padding:8px 14px; color:var(--muted); background:transparent; font-size:12.5px; font-weight:800; cursor:pointer; transition:background .15s, color .15s, box-shadow .15s; }
+    .segmented button:hover { color:var(--text); }
+    .segmented button[aria-pressed="true"] { color:var(--sky); background:var(--sky-soft); box-shadow:inset 0 0 0 1px #58c8ff3d; }
+    .form-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:16px 14px; }
+    .form-grid.three { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+    .span-2 { grid-column:1 / -1; }
+    .field { display:grid; gap:7px; align-content:start; min-width:0; color:var(--muted); font-size:12px; font-weight:800; letter-spacing:.01em; }
+    .field > label, .field > span:first-child { color:var(--muted); }
+    .field-error { display:none; color:var(--danger); font-size:12px; font-weight:650; line-height:1.4; letter-spacing:0; }
+    .field.invalid .field-error { display:block; }
+    .field.invalid input, .field.invalid select { border-color:var(--danger); box-shadow:0 0 0 3px #ff9cab1a; }
+    .req { color:var(--sky); }
+    input, select { width:100%; min-width:0; min-height:44px; border:1px solid var(--line); border-radius:12px; padding:10px 12px; color:var(--text); background:#081526; font-size:14px; font-weight:500; line-height:1.4; letter-spacing:normal; outline:none; transition:border-color .15s, box-shadow .15s; }
+    input::placeholder { color:#5e7592; }
+    input:focus, select:focus { border-color:var(--sky); box-shadow:0 0 0 3px #58c8ff1f; }
+    select { appearance:none; padding-right:36px; background-image:linear-gradient(45deg, transparent 50%, #91a7c4 50%), linear-gradient(135deg, #91a7c4 50%, transparent 50%); background-position:calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size:5px 5px, 5px 5px; background-repeat:no-repeat; cursor:pointer; }
+    select option { color:var(--text); background:#0d1b2e; }
+    .password-wrap { position:relative; }
+    .password-wrap input { padding-right:68px; }
+    .password-toggle { position:absolute; top:50%; right:5px; transform:translateY(-50%); border:0; border-radius:8px; padding:7px 9px; color:var(--muted); background:transparent; font-size:12px; font-weight:800; cursor:pointer; }
+    .password-toggle:hover { color:var(--text); background:#ffffff0d; }
+    .captcha-row, .sms-row { display:flex; align-items:stretch; gap:8px; }
+    .captcha-row input, .sms-row input { flex:1 1 auto; min-width:0; }
+    .captcha-box { display:grid; place-items:center; width:132px; min-height:46px; flex:none; padding:0; overflow:hidden; border:1px solid var(--line); border-radius:12px; color:var(--muted); background:#0b1728; cursor:pointer; }
+    .captcha-box:hover:not(:disabled) { border-color:var(--sky); }
+    .captcha-box img { display:block; width:132px; height:46px; object-fit:cover; }
+    .captcha-box span { padding:4px 6px; font-size:11.5px; font-weight:700; text-align:center; }
+    .refresh-button { flex:none; width:44px; padding:0; font-size:18px; line-height:1; }
+    .login-actions { display:flex; align-items:center; gap:12px; margin-top:2px; }
+    .login-actions .button { flex:1; padding:12px 16px; font-size:14px; }
+    .privacy-note { margin:16px 0 0; color:var(--subtle); font-size:12px; line-height:1.6; }
+    .notice { display:none; margin:12px 0 0; padding:11px 13px; border:1px solid transparent; border-radius:12px; font-size:13px; line-height:1.5; overflow-wrap:anywhere; }
+    .notice.show { display:block; }
+    .notice.info { color:#bfe8ff; border-color:#58c8ff33; background:#58c8ff12; }
+    .notice.error { color:#ffc1cb; border-color:#ff9cab3d; background:#ff9cab12; }
+    .notice.success { color:#a9f7e2; border-color:#70e7c03d; background:#70e7c012; }
+    .notice.warning { color:#ffe0a8; border-color:#f6c8793b; background:#f6c87910; }
+    .guide-panel .panel-head { margin-bottom:16px; }
+    .guide-steps { display:grid; gap:16px; margin:0; padding:0; list-style:none; }
+    .guide-steps li { display:grid; grid-template-columns:30px minmax(0, 1fr); align-items:start; gap:12px; }
+    .guide-num { display:grid; place-items:center; width:28px; height:28px; border:1px solid #58c8ff33; border-radius:9px; background:var(--sky-soft); color:var(--sky); font:800 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .guide-steps strong { display:block; margin-bottom:3px; font-size:14px; letter-spacing:-.015em; }
+    .guide-steps p { margin:0; color:var(--muted); font-size:12.5px; line-height:1.55; }
+    .guide-note { margin-top:18px; padding:12px 13px; border:1px solid #58c8ff2e; border-radius:12px; color:#b9d6e9; background:#58c8ff0c; font-size:12.5px; line-height:1.55; }
+    .app-panel { padding:0; overflow:hidden; }
+    .account-bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding:15px 24px; border-bottom:1px solid var(--line); background:#0a172acc; }
+    .account-id { display:flex; align-items:center; gap:11px; min-width:0; }
+    .account-avatar { display:grid; place-items:center; width:36px; height:36px; flex:none; border:1px solid #58c8ff3b; border-radius:11px; color:var(--sky); background:var(--sky-soft); font-size:12px; font-weight:900; }
+    .account-copy { min-width:0; }
+    .account-caption { color:var(--subtle); font-size:10px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+    .account-name { font-size:14px; font-weight:800; overflow-wrap:anywhere; }
+    .account-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .pill { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; border:1px solid var(--line); border-radius:999px; color:var(--muted); background:#0b1728aa; font-size:11px; font-weight:800; letter-spacing:.03em; white-space:nowrap; }
+    .pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+    .pill.upgrade { color:var(--sky); border-color:#58c8ff44; background:#58c8ff0f; }
+    .existing-banner { display:flex; align-items:flex-start; gap:12px; margin:20px 26px 0; padding:14px 15px; border:1px solid #58c8ff38; border-radius:14px; background:linear-gradient(120deg, #58c8ff10, #70e7c008); }
+    .banner-icon { display:grid; place-items:center; width:28px; height:28px; flex:none; border:1px solid #58c8ff44; border-radius:9px; color:var(--sky); background:var(--sky-soft); font-size:14px; font-weight:900; }
+    .existing-banner strong { display:block; margin-bottom:2px; font-size:13.5px; }
+    .existing-banner p { margin:0; color:var(--muted); font-size:12.5px; line-height:1.55; }
+    .app-body { padding:20px 26px 26px; }
+    .load-bar { height:3px; margin-bottom:12px; overflow:hidden; border-radius:999px; background:#081526; }
+    .load-bar span { display:block; width:40%; height:100%; border-radius:999px; background:linear-gradient(90deg, var(--sky), var(--accent)); animation:slide 1.15s ease-in-out infinite; }
+    @keyframes slide { 0% { transform:translateX(-110%); } 100% { transform:translateX(280%); } }
+    .loading-note { margin:0 0 12px; color:var(--sky); font-size:12.5px; font-weight:700; }
+    .form-section { padding:22px 0; border-top:1px solid var(--line-soft); }
+    .form-section:first-of-type { padding-top:2px; border-top:0; }
+    .section-head { display:flex; align-items:flex-start; gap:11px; margin-bottom:16px; }
+    .section-num { display:grid; place-items:center; width:25px; height:25px; flex:none; margin-top:1px; border:1px solid var(--line); border-radius:8px; color:var(--muted); background:#0b1728; font:800 11px/1 ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .section-head h3 { margin:0; font-size:15px; line-height:1.3; letter-spacing:-.015em; }
+    .section-head p { margin:3px 0 0; color:var(--subtle); font-size:12.5px; line-height:1.45; }
+    fieldset { min-width:0; margin:0; padding:0; border:0; }
+    fieldset[disabled] { opacity:.62; }
+    .upload-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; }
+    .upload-card { display:flex; flex-direction:column; gap:9px; padding:14px; border:1px solid var(--line); border-radius:16px; background:#0a1728aa; }
+    .upload-card.invalid { border-color:#ff9cab77; }
+    .upload-top { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .upload-title { font-size:13px; font-weight:800; color:var(--text); }
+    .upload-state { color:var(--subtle); font-size:11px; font-weight:800; white-space:nowrap; }
+    .upload-state.ok { color:var(--accent); }
+    .upload-state.busy { color:var(--sky); }
+    .upload-state.err { color:var(--danger); }
+    .upload-hint { margin:0; color:var(--subtle); font-size:11.5px; line-height:1.5; }
+    .dropzone { position:relative; display:grid; place-items:center; min-height:158px; overflow:hidden; border:1px dashed #3a5a80; border-radius:13px; outline:none; background:#081423; cursor:pointer; transition:border-color .15s, background .15s, box-shadow .15s; }
+    .dropzone:hover, .dropzone:focus-visible, .dropzone.dragging { border-color:var(--sky); background:#0a1a2c; }
+    .dropzone:focus-visible { box-shadow:0 0 0 3px #58c8ff22; }
+    .dropzone[aria-disabled="true"] { cursor:not-allowed; }
+    .dropzone > img { position:absolute; inset:0; display:block; width:100%; height:100%; object-fit:cover; }
+    .dropzone.has-image::after { content:""; position:absolute; inset:0; background:linear-gradient(180deg, transparent 45%, #04101be6); pointer-events:none; }
+    .drop-action { position:absolute; z-index:2; left:50%; bottom:10px; transform:translateX(-50%); padding:5px 10px; border:1px solid #ffffff2b; border-radius:999px; color:var(--text); background:#07111fd9; font-size:11px; font-weight:800; white-space:nowrap; pointer-events:none; }
+    .upload-placeholder { display:grid; justify-items:center; gap:7px; padding:16px; color:var(--muted); text-align:center; }
+    .upload-icon { display:grid; place-items:center; width:38px; height:38px; border:1px solid #58c8ff38; border-radius:12px; color:var(--sky); background:#58c8ff0f; font-size:18px; line-height:1; }
+    .upload-placeholder strong { color:var(--text); font-size:13px; }
+    .upload-placeholder span { color:var(--subtle); font-size:11.5px; line-height:1.45; }
+    .upload-progress { position:absolute; z-index:3; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:9px; color:var(--text); background:#07111fd9; font-size:12px; font-weight:800; backdrop-filter:blur(2px); }
+    .upload-error { display:none; margin:0; color:var(--danger); font-size:12px; font-weight:650; line-height:1.45; overflow-wrap:anywhere; }
+    .upload-error.show { display:block; }
+    .spinner { display:inline-block; width:18px; height:18px; flex:none; border:2px solid #ffffff33; border-top-color:var(--sky); border-radius:50%; animation:spin .8s linear infinite; }
+    .button.primary .spinner { border-color:#06131a33; border-top-color:#06131a; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    .submit-bar { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; padding-top:20px; border-top:1px solid var(--line-soft); }
+    .submit-copy { display:grid; gap:3px; max-width:480px; }
+    .submit-copy strong { font-size:14px; }
+    .submit-copy span { color:var(--subtle); font-size:12.5px; line-height:1.5; }
+    .submit-button { min-width:214px; }
+    .side-panel { padding:22px; }
+    .side-title { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:15px; }
+    .kicker { color:var(--subtle); font-size:10px; font-weight:850; letter-spacing:.14em; text-transform:uppercase; }
+    .side-heading { margin-top:3px; font-size:15.5px; letter-spacing:-.02em; }
+    .asfc-mark { width:46px; height:23px; flex:none; margin-top:2px; color:var(--sky); }
+    .status-hero { display:flex; align-items:flex-start; gap:11px; }
+    .status-orb { display:grid; place-items:center; width:38px; height:38px; flex:none; border:1px solid var(--line); border-radius:12px; color:var(--subtle); background:#0b1728; font-size:16px; font-weight:850; }
+    .status-orb.pending { color:var(--amber); border-color:#f6c87944; background:#f6c8790f; }
+    .status-orb.issued { color:var(--accent); border-color:#70e7c044; background:#70e7c00f; }
+    .status-orb.rejected { color:var(--danger); border-color:#ff9cab44; background:#ff9cab0f; }
+    .status-title { font-size:16px; font-weight:850; line-height:1.3; }
+    .status-desc { margin-top:3px; color:var(--muted); font-size:12.5px; line-height:1.5; }
+    .summary-list { display:grid; margin:15px 0 0; padding:0; }
+    .summary-row { display:flex; justify-content:space-between; gap:14px; padding:9px 0; border-top:1px solid var(--line-soft); font-size:12.5px; }
+    .summary-row dt { flex:none; color:var(--subtle); }
+    .summary-row dd { margin:0; color:var(--text); font-weight:650; text-align:right; overflow-wrap:anywhere; }
+    .readiness-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; margin:11px 0 9px; }
+    .ready-percent { font-size:28px; font-weight:850; line-height:1; letter-spacing:-.05em; }
+    .ready-count { color:var(--subtle); font-size:12px; text-align:right; }
+    .progress { height:7px; overflow:hidden; border:1px solid var(--line-soft); border-radius:999px; background:#081526; }
+    .progress span { display:block; width:0; height:100%; border-radius:999px; background:linear-gradient(90deg, var(--sky), var(--accent)); transition:width .3s ease; }
+    .ready-list { display:grid; gap:9px; margin:15px 0 0; padding:0; list-style:none; }
+    .ready-list li { display:flex; align-items:center; justify-content:space-between; gap:10px; color:var(--muted); font-size:12.5px; }
+    .ready-list strong { color:var(--text); font-size:12px; font-weight:750; text-align:right; white-space:nowrap; }
+    .ready-list strong.ok { color:var(--accent); }
+    .privacy-card .kicker { margin-bottom:10px; }
+    .privacy-card p { margin:0; color:var(--muted); font-size:12.5px; line-height:1.6; }
+    .privacy-card p + p { margin-top:8px; }
+    footer { display:flex; justify-content:space-between; gap:18px; flex-wrap:wrap; margin-top:24px; color:var(--subtle); font-size:12px; line-height:1.6; }
+    footer span:last-child { white-space:nowrap; }
+    footer a { color:var(--muted); text-decoration:none; }
+    footer a:hover { color:var(--accent); }
+    @media (prefers-reduced-motion: reduce) {
+      .load-bar span, .spinner { animation-duration:2.4s; }
+      .progress span, nav a, nav button, .button { transition:none; }
+    }
+    @media (max-width: 980px) {
+      .layout { grid-template-columns:1fr; }
+      .side-column { position:static; grid-template-columns:repeat(2, minmax(0, 1fr)); align-items:start; }
+      .side-column .privacy-card { grid-column:1 / -1; }
+    }
+    @media (max-width: 760px) {
+      .shell { width:min(100% - 28px, 680px); padding-top:18px; }
+      .topbar { align-items:flex-start; flex-wrap:wrap; }
+      nav { justify-content:flex-start; }
+      .intro { grid-template-columns:1fr; gap:20px; padding:30px 0 24px; }
+      .intro-meta { align-items:flex-start; }
+      .panel { padding:20px; border-radius:20px; }
+      .app-panel { padding:0; }
+      .account-bar { padding:14px 18px; }
+      .existing-banner { margin:16px 18px 0; }
+      .app-body { padding:16px 18px 20px; }
+      .form-grid, .form-grid.three, .upload-grid { grid-template-columns:1fr; }
+      .span-2 { grid-column:auto; }
+      .side-column { grid-template-columns:1fr; }
+      .submit-button { width:100%; }
+      footer span:last-child { white-space:normal; }
+    }
+    @media (max-width: 520px) {
+      .shell { width:min(100% - 22px, 620px); }
+      h1 { font-size:clamp(34px, 11vw, 48px); }
+      .subtitle { font-size:15px; }
+      nav a, nav button { padding:8px 10px; font-size:12px; }
+      .captcha-row { flex-wrap:wrap; }
+      .captcha-row input { flex:1 1 150px; }
+      .sms-row { flex-wrap:wrap; }
+      .sms-row .button { flex:1 1 auto; }
+      .submit-copy { max-width:none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/">
+        <span class="brand-mark">PB</span>
+        <span class="brand-copy">
+          <span class="brand-name">ParaBeacon</span>
+          <span class="brand-caption" data-i18n="brandCaption">ASFC certification</span>
+        </span>
+      </a>
+      <nav>
+        <a href="/" data-i18n="navHome">Home</a>
+        <a href="/live" data-i18n="navLive">Live map</a>
+        <a href="/files" data-i18n="navFiles">Shared files</a>
+        <a href="/airspace" data-i18n="navAirspace">Airspace file</a>
+        <a class="current" href="/certificate" aria-current="page" data-i18n="navCurrent">ASFC certificate</a>
+        <button id="language-toggle" type="button" aria-label="Switch language">中文</button>
+      </nav>
+    </header>
+
+    <section class="intro">
+      <div>
+        <div class="eyebrow" data-i18n="eyebrow">ParaBeacon / ASFC certification</div>
+        <h1 data-i18n="heroTitle">Create an ASFC paragliding certificate</h1>
+        <p class="subtitle" data-i18n="heroSubtitle">Prepare and submit a paragliding licence application through your ASFC account. Details already held by ASFC are prefilled, and this server never stores your credentials or application data.</p>
+      </div>
+      <div class="intro-meta">
+        <span class="chip" data-i18n="chipLogin">Password or SMS sign-in</span>
+        <span class="chip" data-i18n="chipPhotos">2 required photos</span>
+        <span class="chip" data-i18n="chipPrivacy">Session stays in this tab</span>
+      </div>
+    </section>
+
+    <div class="layout">
+      <div class="main-column">
+        <section class="panel login-panel" id="login-panel" aria-labelledby="login-heading">
+          <div class="panel-head">
+            <div class="step-chip" aria-hidden="true">01</div>
+            <div>
+              <h2 id="login-heading" data-i18n="loginTitle">Sign in to ASFC</h2>
+              <p class="panel-sub" data-i18n="loginSubtitle">Use your ASFC / GoFly account. Password sign-in is fastest, or request a one-time SMS code instead.</p>
+            </div>
+          </div>
+          <div class="login-inner">
+            <div class="segmented" role="group" aria-label="Sign-in method">
+              <button id="mode-password" type="button" aria-pressed="true" data-i18n="modePassword">Password</button>
+              <button id="mode-sms" type="button" aria-pressed="false" data-i18n="modeSMS">SMS code</button>
+            </div>
+            <form id="login-form" novalidate>
+              <div class="form-grid">
+                <label class="field span-2" for="username">
+                  <span id="username-label">Username or mobile</span>
+                  <input id="username" name="username" type="text" autocomplete="username" maxlength="512" spellcheck="false" autocapitalize="none" placeholder="ASFC username or mobile">
+                </label>
+                <div class="field span-2" id="password-fields">
+                  <label for="password" data-i18n="password">Password</label>
+                  <div class="password-wrap">
+                    <input id="password" name="password" type="password" autocomplete="current-password" maxlength="1024" placeholder="ASFC password" data-i18n-placeholder="passwordPlaceholder">
+                    <button type="button" class="password-toggle" id="password-toggle" aria-controls="password" aria-label="Show password">Show</button>
+                  </div>
+                </div>
+                <div class="span-2" id="sms-fields" hidden>
+                  <div class="form-grid">
+                    <div class="field span-2">
+                      <span data-i18n="captcha">Image code</span>
+                      <div class="captcha-row">
+                        <button type="button" class="captcha-box" id="captcha-box" aria-label="Refresh image code" data-i18n-aria-label="refreshCaptcha">
+                          <img id="captcha-image" alt="" hidden>
+                          <span id="captcha-placeholder" aria-hidden="true">Image code</span>
+                        </button>
+                        <button type="button" class="button ghost refresh-button" id="captcha-refresh" title="Refresh image code" aria-label="Refresh image code" data-i18n-title="refreshCaptcha" data-i18n-aria-label="refreshCaptcha">↻</button>
+                        <input id="captcha-code" name="captcha" type="text" maxlength="64" autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Type the characters shown" data-i18n-placeholder="captchaPlaceholder" aria-label="Image code" data-i18n-aria-label="captcha">
+                      </div>
+                    </div>
+                    <div class="field span-2">
+                      <label for="sms-code" data-i18n="smsCode">SMS code</label>
+                      <div class="sms-row">
+                        <input id="sms-code" name="smsCode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="64" placeholder="6-digit code" data-i18n-placeholder="smsCodePlaceholder">
+                        <button type="button" class="button ghost" id="send-code">Send code</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div class="span-2 login-actions">
+                  <button type="submit" class="button primary" id="login-submit">Sign in to ASFC</button>
+                </div>
+              </div>
+              <div id="login-notice" class="notice" role="status" aria-live="polite"></div>
+              <p class="privacy-note" data-i18n="loginPrivacy">Your credentials pass through this server directly to 57fly.com and are not stored. The ASFC session token stays in this browser tab only.</p>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel guide-panel" id="guide-panel" aria-labelledby="guide-heading">
+          <div class="panel-head">
+            <div class="step-chip" aria-hidden="true">?</div>
+            <div>
+              <h2 id="guide-heading" data-i18n="guideTitle">What this page does</h2>
+              <p class="panel-sub" data-i18n="guideSubtitle">One guided form from sign-in to submission.</p>
+            </div>
+          </div>
+          <ol class="guide-steps">
+            <li>
+              <span class="guide-num" aria-hidden="true">1</span>
+              <div><strong data-i18n="guide1Title">Connect your ASFC account</strong><p data-i18n="guide1Copy">Sign in by password or SMS. The session is kept only in this browser tab and disappears when you sign out or close it.</p></div>
+            </li>
+            <li>
+              <span class="guide-num" aria-hidden="true">2</span>
+              <div><strong data-i18n="guide2Title">Review the prefilled application</strong><p data-i18n="guide2Copy">Profile and existing certificate details load automatically when available. Coaches come from the ASFC coach list; the coach is optional.</p></div>
+            </li>
+            <li>
+              <span class="guide-num" aria-hidden="true">3</span>
+              <div><strong data-i18n="guide3Title">Add photos and submit</strong><p data-i18n="guide3Copy">Upload the licence photo and the training group photo with your coach, then send the application to ASFC and track its status here.</p></div>
+            </li>
+          </ol>
+          <div class="guide-note" data-i18n="guideNote">Already hold an ASFC licence? Existing certificate details are kept and the application is sent as a licence upgrade.</div>
+        </section>
+
+        <section class="panel app-panel" id="application-panel" aria-labelledby="application-heading" hidden>
+          <div class="account-bar">
+            <div class="account-id">
+              <span class="account-avatar" id="account-avatar" aria-hidden="true">AS</span>
+              <div class="account-copy">
+                <div class="account-caption" data-i18n="accountCaption">Connected ASFC account</div>
+                <div class="account-name" id="account-name">—</div>
+              </div>
+            </div>
+            <div class="account-actions">
+              <span class="pill" id="mode-pill">New application</span>
+              <button type="button" class="button ghost small" id="reload-button" data-i18n="reload">Reload data</button>
+              <button type="button" class="button ghost small" id="signout-button" data-i18n="signOut">Sign out</button>
+            </div>
+          </div>
+          <div id="existing-banner" class="existing-banner" hidden></div>
+          <div class="app-body">
+            <div class="load-bar" id="load-bar" aria-hidden="true" hidden><span></span></div>
+            <p class="loading-note" id="loading-note" role="status" aria-live="polite" hidden><span data-i18n="loadingAccount">Loading your ASFC profile, certificate record, and coaches…</span></p>
+            <div id="form-notice" class="notice" role="status" aria-live="polite"></div>
+            <form id="application-form" novalidate>
+              <fieldset id="form-fields" disabled>
+                <section class="form-section">
+                  <div class="section-head">
+                    <span class="section-num" aria-hidden="true">A</span>
+                    <div>
+                      <h3 id="application-heading" data-i18n="sectionPilot">Pilot details</h3>
+                      <p data-i18n="sectionPilotHint">Use exactly the details shown on your identity document.</p>
+                    </div>
+                  </div>
+                  <div class="form-grid">
+                    <label class="field span-2" for="fullName">
+                      <span><span data-i18n="fullName">Full name</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="fullName" name="fullName" type="text" autocomplete="name" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field" for="sex">
+                      <span><span data-i18n="gender">Gender</span> <span class="req" aria-hidden="true">*</span></span>
+                      <select id="sex" name="sex" required>
+                        <option value="MAN" data-i18n="male">Male</option>
+                        <option value="WOMAN" data-i18n="female">Female</option>
+                      </select>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field" for="birthday">
+                      <span><span data-i18n="birthday">Date of birth</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="birthday" name="birthday" type="text" inputmode="numeric" autocomplete="bday" maxlength="32" placeholder="YYYY-MM-DD" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field" for="country">
+                      <span><span data-i18n="country">Nationality</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="country" name="country" type="text" autocomplete="country-name" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field" for="ethnicityCode">
+                      <span><span data-i18n="ethnicity">Ethnicity</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="ethnicityCode" name="ethnicityCode" type="text" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field span-2" for="credentialsNumber">
+                      <span><span data-i18n="idNumber">ID card number</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="credentialsNumber" name="credentialsNumber" type="text" autocomplete="off" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                  </div>
+                </section>
+
+                <section class="form-section">
+                  <div class="section-head">
+                    <span class="section-num" aria-hidden="true">B</span>
+                    <div>
+                      <h3 data-i18n="sectionContact">Contact &amp; training</h3>
+                      <p data-i18n="sectionContactHint">Used by ASFC for review and coach matching.</p>
+                    </div>
+                  </div>
+                  <div class="form-grid">
+                    <label class="field" for="mobile">
+                      <span><span data-i18n="mobile">Mobile number</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="mobile" name="mobile" type="tel" inputmode="tel" autocomplete="tel" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field" for="email">
+                      <span><span data-i18n="email">Email</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="email" name="email" type="email" autocomplete="email" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field span-2" for="address">
+                      <span><span data-i18n="address">Address</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="address" name="address" type="text" autocomplete="street-address" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field" for="area">
+                      <span><span data-i18n="area">Permanent residence</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="area" name="area" type="text" autocomplete="address-level2" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field" for="agencyName">
+                      <span><span data-i18n="agency">Training agency</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="agencyName" name="agencyName" type="text" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field span-2" for="coach">
+                      <span data-i18n="coach">Coach (optional)</span>
+                      <select id="coach" name="coach"></select>
+                    </label>
+                  </div>
+                </section>
+
+                <section class="form-section">
+                  <div class="section-head">
+                    <span class="section-num" aria-hidden="true">C</span>
+                    <div>
+                      <h3 data-i18n="sectionDocuments">Supporting photos</h3>
+                      <p data-i18n="sectionDocumentsHint">Both photos are required. Each image must be 10 MB or smaller.</p>
+                    </div>
+                  </div>
+                  <div class="upload-grid">
+                    <div class="upload-card" id="license-card">
+                      <div class="upload-top">
+                        <span class="upload-title"><span data-i18n="licensePhoto">Licence photo</span> <span class="req" aria-hidden="true">*</span></span>
+                        <span class="upload-state" id="license-state"></span>
+                      </div>
+                      <p class="upload-hint" data-i18n="licensePhotoHint">Required licence photo for the ASFC application.</p>
+                      <input id="license-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" hidden>
+                      <div class="dropzone" id="license-drop" role="button" tabindex="0" aria-label="Licence photo">
+                        <img id="license-preview" alt="" hidden>
+                        <div class="upload-placeholder" id="license-placeholder">
+                          <div class="upload-icon" aria-hidden="true">⇧</div>
+                          <strong data-i18n="dropTitle">Click or drop to upload</strong>
+                          <span data-i18n="photoFormat">JPG, PNG, WebP, GIF, or BMP · up to 10 MB</span>
+                        </div>
+                        <span class="drop-action" id="license-drop-action" hidden></span>
+                        <div class="upload-progress" id="license-progress" hidden><span class="spinner" aria-hidden="true"></span><span data-i18n="stateUploading">Uploading…</span></div>
+                      </div>
+                      <p class="upload-error" id="license-error" role="alert"></p>
+                    </div>
+                    <div class="upload-card" id="group-card">
+                      <div class="upload-top">
+                        <span class="upload-title"><span data-i18n="groupPhoto">Training group photo</span> <span class="req" aria-hidden="true">*</span></span>
+                        <span class="upload-state" id="group-state"></span>
+                      </div>
+                      <p class="upload-hint" data-i18n="groupPhotoHint">Students take a group photo with their coach.</p>
+                      <input id="group-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp" hidden>
+                      <div class="dropzone" id="group-drop" role="button" tabindex="0" aria-label="Training group photo">
+                        <img id="group-preview" alt="" hidden>
+                        <div class="upload-placeholder" id="group-placeholder">
+                          <div class="upload-icon" aria-hidden="true">⇧</div>
+                          <strong data-i18n="dropTitle">Click or drop to upload</strong>
+                          <span data-i18n="photoFormat">JPG, PNG, WebP, GIF, or BMP · up to 10 MB</span>
+                        </div>
+                        <span class="drop-action" id="group-drop-action" hidden></span>
+                        <div class="upload-progress" id="group-progress" hidden><span class="spinner" aria-hidden="true"></span><span data-i18n="stateUploading">Uploading…</span></div>
+                      </div>
+                      <p class="upload-error" id="group-error" role="alert"></p>
+                    </div>
+                  </div>
+                </section>
+
+                <section class="form-section">
+                  <div class="section-head">
+                    <span class="section-num" aria-hidden="true">D</span>
+                    <div>
+                      <h3 data-i18n="sectionEmergency">Emergency contact</h3>
+                      <p data-i18n="sectionEmergencyHint">Who ASFC can contact during training if needed.</p>
+                    </div>
+                  </div>
+                  <div class="form-grid three">
+                    <label class="field" for="urgentContactName">
+                      <span><span data-i18n="contactName">Contact name</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="urgentContactName" name="urgentContactName" type="text" autocomplete="off" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field" for="urgentContactPhone">
+                      <span><span data-i18n="contactPhone">Contact phone</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="urgentContactPhone" name="urgentContactPhone" type="tel" inputmode="tel" autocomplete="off" maxlength="500" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                    <label class="field" for="urgentBloodType">
+                      <span><span data-i18n="bloodType">Blood type</span> <span class="req" aria-hidden="true">*</span></span>
+                      <input id="urgentBloodType" name="urgentBloodType" type="text" list="blood-types" autocomplete="off" maxlength="500" placeholder="e.g. A, B, AB, O" data-i18n-placeholder="bloodPlaceholder" required>
+                      <span class="field-error" role="alert"></span>
+                    </label>
+                  </div>
+                  <datalist id="blood-types">
+                    <option value="A"></option><option value="B"></option><option value="AB"></option><option value="O"></option>
+                    <option value="A+"></option><option value="A-"></option><option value="B+"></option><option value="B-"></option>
+                    <option value="AB+"></option><option value="AB-"></option><option value="O+"></option><option value="O-"></option>
+                  </datalist>
+                </section>
+              </fieldset>
+
+              <div class="submit-bar">
+                <div class="submit-copy">
+                  <strong data-i18n="submitTitle">Ready to submit?</strong>
+                  <span id="submit-hint">The application is sent directly to ASFC. The latest record is loaded here after submission.</span>
+                </div>
+                <button type="submit" class="button primary big submit-button" id="submit-button">Submit application</button>
+              </div>
+            </form>
+          </div>
+        </section>
+      </div>
+
+      <aside class="side-column">
+        <section class="panel side-panel" aria-labelledby="status-heading">
+          <div class="side-title">
+            <div>
+              <div class="kicker" data-i18n="statusKicker">Application status</div>
+              <h2 class="side-heading" id="status-heading" data-i18n="statusHeading">ASFC record</h2>
+            </div>
+            <svg class="asfc-mark" viewBox="0 0 120 60" aria-hidden="true">
+              <path fill="currentColor" d="M60 2C64 17 69 21 80 22L118 22L108 31L81 31C72 31 65 37 60 53C55 37 48 31 39 31L12 31L2 22L40 22C51 21 56 17 60 2Z"/>
+              <path fill="none" stroke="#07111f" stroke-width="2.2" stroke-linecap="round" opacity=".72" d="M13 26L39 26C48 26 55 29 60 38C65 29 72 26 81 26L107 26"/>
+            </svg>
+          </div>
+          <div id="status-content"></div>
+        </section>
+
+        <section class="panel side-panel" aria-labelledby="readiness-heading">
+          <div class="kicker" id="readiness-heading" data-i18n="readinessKicker">Readiness</div>
+          <div class="readiness-head">
+            <span class="ready-percent" id="ready-percent">0%</span>
+            <span class="ready-count" id="ready-count"></span>
+          </div>
+          <div class="progress" aria-hidden="true"><span id="ready-bar"></span></div>
+          <ul class="ready-list">
+            <li><span data-i18n="readyAccount">ASFC account</span><strong id="ready-account"></strong></li>
+            <li><span data-i18n="readyDetails">Pilot &amp; contact details</span><strong id="ready-details"></strong></li>
+            <li><span data-i18n="readyDocs">Supporting photos</span><strong id="ready-docs"></strong></li>
+          </ul>
+        </section>
+
+        <section class="panel side-panel privacy-card">
+          <div class="kicker" data-i18n="privacyKicker">Privacy &amp; session</div>
+          <p data-i18n="privacyOne">This page talks only to this ParaBeacon server, which relays requests to fixed ASFC / 57fly endpoints. This feature does not write your password, token, or application fields to a database or log.</p>
+          <p data-i18n="privacyTwo">Your ASFC token lives in sessionStorage for this tab. Closing the tab or signing out removes it.</p>
+        </section>
+      </aside>
+    </div>
+
+    <footer>
+      <span data-i18n="footerNote">Applications are submitted to ASFC through the 57fly training service. ParaBeacon does not issue certificates or store your ASFC credentials.</span>
+      <span><a href="/" data-i18n="footerHome">Back to ParaBeacon home</a> · <a href="/files" data-i18n="navFiles">Shared files</a> · <a href="/airspace" data-i18n="navAirspace">Airspace file</a></span>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const $ = (id) => document.getElementById(id);
+      const translations = {
+        en: {
+          pageTitle: "ParaBeacon · ASFC certificate",
+          brandCaption: "ASFC certification",
+          navHome: "Home", navLive: "Live map", navFiles: "Shared files", navAirspace: "Airspace file", navCurrent: "ASFC certificate",
+          switchLanguage: "Switch language",
+          eyebrow: "ParaBeacon / ASFC certification",
+          heroTitle: "Create an ASFC paragliding certificate",
+          heroSubtitle: "Prepare and submit a paragliding licence application through your ASFC account. Details already held by ASFC are prefilled, and this server never stores your credentials or application data.",
+          chipLogin: "Password or SMS sign-in", chipPhotos: "2 required photos", chipPrivacy: "Session stays in this tab",
+          loginTitle: "Sign in to ASFC",
+          loginSubtitle: "Use your ASFC / GoFly account. Password sign-in is fastest, or request a one-time SMS code instead.",
+          modePassword: "Password", modeSMS: "SMS code",
+          username: "Username or mobile", mobile: "Mobile number",
+          usernamePlaceholder: "ASFC username or mobile", mobilePlaceholder: "Mobile number for SMS sign-in",
+          password: "Password", passwordPlaceholder: "ASFC password",
+          showShort: "Show", hideShort: "Hide", showPassword: "Show password", hidePassword: "Hide password",
+          captcha: "Image code", captchaPlaceholder: "Type the characters shown", captchaLoading: "Loading…", refreshCaptcha: "Refresh image code",
+          smsCode: "SMS code", smsCodePlaceholder: "6-digit code", sendCode: "Send code", sendingCode: "Sending…", retryIn: "Retry in {{seconds}}s",
+          loginSubmit: "Sign in to ASFC", signingIn: "Signing in…",
+          loginPrivacy: "Your credentials pass through this server directly to 57fly.com and are not stored. The ASFC session token stays in this browser tab only.",
+          guideTitle: "What this page does", guideSubtitle: "One guided form from sign-in to submission.",
+          guide1Title: "Connect your ASFC account", guide1Copy: "Sign in by password or SMS. The session is kept only in this browser tab and disappears when you sign out or close it.",
+          guide2Title: "Review the prefilled application", guide2Copy: "Profile and existing certificate details load automatically when available. Coaches come from the ASFC coach list; the coach is optional.",
+          guide3Title: "Add photos and submit", guide3Copy: "Upload the licence photo and the training group photo with your coach, then send the application to ASFC and track its status here.",
+          guideNote: "Already hold an ASFC licence? Existing certificate details are kept and the application is sent as a licence upgrade.",
+          accountCaption: "Connected ASFC account", reload: "Reload data", signOut: "Sign out",
+          loadingAccount: "Loading your ASFC profile, certificate record, and coaches…",
+          sectionPilot: "Pilot details", sectionPilotHint: "Use exactly the details shown on your identity document.",
+          fullName: "Full name", gender: "Gender", male: "Male", female: "Female", birthday: "Date of birth", country: "Nationality", ethnicity: "Ethnicity", idNumber: "ID card number",
+          sectionContact: "Contact & training", sectionContactHint: "Used by ASFC for review and coach matching.",
+          email: "Email", address: "Address", area: "Permanent residence", agency: "Training agency", coach: "Coach (optional)",
+          coachPlaceholder: "Select a coach (optional)", coachesLoading: "Loading coaches…", coachesPlaceholderUnavailable: "Coaches unavailable — optional",
+          sectionDocuments: "Supporting photos", sectionDocumentsHint: "Both photos are required. Each image must be 10 MB or smaller.",
+          licensePhoto: "Licence photo", licensePhotoHint: "Required licence photo for the ASFC application.",
+          groupPhoto: "Training group photo", groupPhotoHint: "Students take a group photo with their coach.",
+          dropTitle: "Click or drop to upload", dropReplace: "Click or drop to replace", photoFormat: "JPG, PNG, WebP, GIF, or BMP · up to 10 MB",
+          stateRequired: "Required", stateUploaded: "Uploaded", stateUploading: "Uploading…", stateError: "Action needed",
+          sectionEmergency: "Emergency contact", sectionEmergencyHint: "Who ASFC can contact during training if needed.",
+          contactName: "Contact name", contactPhone: "Contact phone", bloodType: "Blood type", bloodPlaceholder: "e.g. A, B, AB, O",
+          submitTitle: "Ready to submit?", submitHint: "The application is sent directly to ASFC. The latest record is loaded here after submission.",
+          submitApplication: "Submit application", submitUpgrade: "Submit upgrade", submitting: "Submitting…",
+          statusKicker: "Application status", statusHeading: "ASFC record",
+          statusNoneTitle: "No ASFC record yet",
+          statusNoneDesc: "Sign in to check for an existing record. If none exists, this page creates a new application.",
+          statusNoneDescSignedIn: "No existing certificate record was found. Complete the form to create a new application.",
+          checkingStatus: "Checking your ASFC record…",
+          statusPendingTitle: "Under review", statusPendingDesc: "Your ASFC application has been submitted and is waiting for review.",
+          statusIssuedTitle: "Certificate issued", statusIssuedDesc: "Your ASFC certificate is active. Submitting this form again starts a licence upgrade.",
+          statusRejectedTitle: "Application rejected", statusRejectedDesc: "Review the prefilled details and resubmit to request a licence upgrade or correction.",
+          statusErrorTitle: "Status unavailable", statusErrorDesc: "The certificate record could not be loaded. Sign in again or reload the account data.",
+          sMode: "Submission type", sApplicationId: "Record ID", sName: "Name", sLicenceNo: "Licence number", sLevel: "Level", sSport: "Sport code", sValidity: "Validity", sArea: "Permanent residence",
+          modeNew: "New application", modeUpgrade: "Licence upgrade",
+          bannerPending: "Pending application loaded", bannerIssued: "Issued licence loaded", bannerRejected: "Previous application was rejected",
+          bannerUpgradeCopy: "Submitting will send a licence upgrade using these certificate details. Review the prefilled fields and update anything that changed.",
+          readinessKicker: "Readiness", readyOf: "{{done}} of {{total}} items ready",
+          readyAccount: "ASFC account", readyDetails: "Pilot & contact details", readyDocs: "Supporting photos",
+          readyConnected: "Connected", readyNotConnected: "Not signed in", readyCount: "{{done}} / {{total}}",
+          privacyKicker: "Privacy & session",
+          privacyOne: "This page talks only to this ParaBeacon server, which relays requests to fixed ASFC / 57fly endpoints. This feature does not write your password, token, or application fields to a database or log.",
+          privacyTwo: "Your ASFC token lives in sessionStorage for this tab. Closing the tab or signing out removes it.",
+          footerNote: "Applications are submitted to ASFC through the 57fly training service. ParaBeacon does not issue certificates or store your ASFC credentials.",
+          footerHome: "Back to ParaBeacon home",
+          required: "This field is required.",
+          fieldsRequired: "Complete all required application fields.",
+          completeRequired: "Complete the highlighted required fields before submitting.",
+          photosRequired: "Upload both certificate photos before submitting.",
+          photoRequiredShort: "Required for submission.",
+          imageInvalid: "Choose a JPG, PNG, WebP, GIF, or BMP image.",
+          imageTooLarge: "The image is larger than 10 MB.",
+          uploadFailed: "Unable to upload the image.",
+          uploadWait: "Wait for the photos to finish uploading.",
+          submitSuccess: "Application submitted to ASFC. The latest record has been loaded.",
+          submitPartial: "Application submitted, but the latest record could not be reloaded yet.",
+          applyFailed: "The certificate application failed.",
+          invalidRequest: "Some details were rejected. Check the form and try again.",
+          loginFailed: "Sign in failed. Check your account details.",
+          credentialsRequired: "Enter your username and password.",
+          mobileRequired: "Enter your mobile number.",
+          captchaRequired: "Enter the image code.",
+          smsCodeRequired: "Enter the SMS code.",
+          captchaLoadFailed: "Unable to load the image code.",
+          smsSent: "SMS code sent. Check your messages.",
+          smsSendFailed: "Unable to send the SMS code.",
+          signedOut: "Signed out. The ASFC session was cleared from this tab.",
+          sessionExpired: "Your ASFC session expired. Sign in again.",
+          notSignedIn: "Sign in to your ASFC account first.",
+          connectionFailed: "Unable to connect. Check your network and try again.",
+          tooManyRequests: "Too many requests. Wait a moment and try again.",
+          requestFailed: "Request failed ({{status}}).",
+          reloadDone: "Account data reloaded.",
+          confirmReload: "Reloading replaces unsaved changes in this form. Continue?",
+          loadWarning: "Some ASFC account data could not be loaded. You can still complete the form manually."
+        },
+        zh: {
+          pageTitle: "ParaBeacon · ASFC 证书",
+          brandCaption: "ASFC 认证",
+          navHome: "首页", navLive: "实时地图", navFiles: "共享文件", navAirspace: "空域文件", navCurrent: "ASFC 证书",
+          switchLanguage: "切换语言",
+          eyebrow: "ParaBeacon / ASFC 认证",
+          heroTitle: "创建 ASFC 滑翔伞证书",
+          heroSubtitle: "通过 ASFC 账户填写并提交滑翔伞执照申请。系统会自动带入 ASFC 已有的资料，本服务器不会保存您的登录信息或申请数据。",
+          chipLogin: "密码或短信登录", chipPhotos: "需上传 2 张照片", chipPrivacy: "会话仅保留在当前标签页",
+          loginTitle: "登录 ASFC 账户",
+          loginSubtitle: "使用您的 ASFC / GoFly 账户。密码登录最快捷，也可以获取一次性短信验证码登录。",
+          modePassword: "密码", modeSMS: "短信验证码",
+          username: "用户名或手机号", mobile: "手机号",
+          usernamePlaceholder: "ASFC 用户名或手机号", mobilePlaceholder: "用于短信登录的手机号",
+          password: "密码", passwordPlaceholder: "ASFC 密码",
+          showShort: "显示", hideShort: "隐藏", showPassword: "显示密码", hidePassword: "隐藏密码",
+          captcha: "图形验证码", captchaPlaceholder: "请输入图中字符", captchaLoading: "加载中…", refreshCaptcha: "刷新图形验证码",
+          smsCode: "短信验证码", smsCodePlaceholder: "6 位验证码", sendCode: "发送验证码", sendingCode: "发送中…", retryIn: "{{seconds}} 秒后重试",
+          loginSubmit: "登录 ASFC", signingIn: "正在登录…",
+          loginPrivacy: "您的登录信息仅经本服务器转发至 57fly.com，不会被保存。ASFC 会话令牌只保留在当前浏览器标签页中。",
+          guideTitle: "这个页面做什么", guideSubtitle: "从登录到提交，一份引导式表单。",
+          guide1Title: "连接 ASFC 账户", guide1Copy: "使用密码或短信登录。会话只保存在当前浏览器标签页中，退出或关闭标签页后即消失。",
+          guide2Title: "核对预填的申请信息", guide2Copy: "系统会尽可能自动带入账户资料和已有证书信息。教练列表来自 ASFC，教练为可选项。",
+          guide3Title: "上传照片并提交", guide3Copy: "上传执照照片和与教练的培训合照，然后提交至 ASFC 并在此查看状态。",
+          guideNote: "已持有 ASFC 执照？系统会保留已有证书信息，并以执照升级的方式提交申请。",
+          accountCaption: "已连接的 ASFC 账户", reload: "重新加载数据", signOut: "退出登录",
+          loadingAccount: "正在加载 ASFC 资料、证书记录和教练列表…",
+          sectionPilot: "飞行员信息", sectionPilotHint: "请与身份证件上的信息保持一致。",
+          fullName: "姓名", gender: "性别", male: "男", female: "女", birthday: "出生日期", country: "国籍", ethnicity: "民族", idNumber: "身份证号",
+          sectionContact: "联系方式与培训信息", sectionContactHint: "用于 ASFC 审核及教练匹配。",
+          email: "邮箱", address: "地址", area: "常住地", agency: "培训机构", coach: "教练（可选）",
+          coachPlaceholder: "请选择教练（可选）", coachesLoading: "正在加载教练列表…", coachesPlaceholderUnavailable: "教练列表暂不可用（可选）",
+          sectionDocuments: "证明材料照片", sectionDocumentsHint: "两张照片均为必填，每张不超过 10 MB。",
+          licensePhoto: "执照照片", licensePhotoHint: "ASFC 申请所需的执照照片。",
+          groupPhoto: "培训合照", groupPhotoHint: "学员与教练合影。",
+          dropTitle: "点击或拖拽上传", dropReplace: "点击或拖拽更换", photoFormat: "JPG、PNG、WebP、GIF 或 BMP · 最大 10 MB",
+          stateRequired: "必填", stateUploaded: "已上传", stateUploading: "上传中…", stateError: "需要处理",
+          sectionEmergency: "紧急联系人", sectionEmergencyHint: "培训期间如有需要，ASFC 可联系的人。",
+          contactName: "联系人姓名", contactPhone: "联系人电话", bloodType: "血型", bloodPlaceholder: "例如 A、B、AB、O",
+          submitTitle: "准备提交了吗？", submitHint: "申请将直接提交至 ASFC，提交后会在此重新加载最新记录。",
+          submitApplication: "提交申请", submitUpgrade: "提交升级申请", submitting: "正在提交…",
+          statusKicker: "申请状态", statusHeading: "ASFC 记录",
+          statusNoneTitle: "暂无 ASFC 记录",
+          statusNoneDesc: "登录后即可检查是否已有记录；如无记录，本页面将创建新的申请。",
+          statusNoneDescSignedIn: "未找到现有证书记录。请填写表单创建新的申请。",
+          checkingStatus: "正在检查 ASFC 记录…",
+          statusPendingTitle: "审核中", statusPendingDesc: "您的 ASFC 申请已提交，正在等待审核。",
+          statusIssuedTitle: "证书已签发", statusIssuedDesc: "您的 ASFC 证书已生效；再次提交此表单将发起执照升级。",
+          statusRejectedTitle: "申请未通过", statusRejectedDesc: "请核对预填信息后重新提交，申请执照升级或更正。",
+          statusErrorTitle: "状态暂不可用", statusErrorDesc: "未能加载证书记录，请重新登录或重新加载账户数据。",
+          sMode: "提交类型", sApplicationId: "记录编号", sName: "姓名", sLicenceNo: "执照编号", sLevel: "等级", sSport: "运动代码", sValidity: "有效期", sArea: "常住地",
+          modeNew: "首次申请", modeUpgrade: "执照升级",
+          bannerPending: "已载入待审核申请", bannerIssued: "已载入已签发执照", bannerRejected: "上一次申请未通过",
+          bannerUpgradeCopy: "提交时将使用这些证书信息发起执照升级。请核对预填内容并修改有变更的信息。",
+          readinessKicker: "完成度", readyOf: "已完成 {{done}} / {{total}} 项",
+          readyAccount: "ASFC 账户", readyDetails: "飞行员与联系信息", readyDocs: "证明材料照片",
+          readyConnected: "已连接", readyNotConnected: "未登录", readyCount: "{{done}} / {{total}}",
+          privacyKicker: "隐私与会话",
+          privacyOne: "本页面仅与本 ParaBeacon 服务器通信，由其将请求转发至固定的 ASFC / 57fly 接口。此功能不会将您的密码、令牌或申请字段写入数据库或日志。",
+          privacyTwo: "ASFC 令牌保存在当前标签页的 sessionStorage 中，关闭标签页或退出登录后即被移除。",
+          footerNote: "申请通过 57fly 培训服务提交至 ASFC。ParaBeacon 不签发证书，也不保存您的 ASFC 登录信息。",
+          footerHome: "返回 ParaBeacon 首页",
+          required: "此项为必填项。",
+          fieldsRequired: "请填写所有必填的申请信息。",
+          completeRequired: "提交前请补全标记的必填项。",
+          photosRequired: "提交前请先上传两张证明材料照片。",
+          photoRequiredShort: "提交前必须上传。",
+          imageInvalid: "请选择 JPG、PNG、WebP、GIF 或 BMP 图片。",
+          imageTooLarge: "图片超过 10 MB。",
+          uploadFailed: "图片上传失败。",
+          uploadWait: "请等待照片上传完成。",
+          submitSuccess: "申请已提交至 ASFC，已加载最新记录。",
+          submitPartial: "申请已提交，但暂时无法重新加载最新记录。",
+          applyFailed: "证书申请失败。",
+          invalidRequest: "部分信息未通过校验，请检查表单后重试。",
+          loginFailed: "登录失败，请检查账户信息。",
+          credentialsRequired: "请输入用户名和密码。",
+          mobileRequired: "请输入手机号。",
+          captchaRequired: "请输入图形验证码。",
+          smsCodeRequired: "请输入短信验证码。",
+          captchaLoadFailed: "无法加载图形验证码。",
+          smsSent: "验证码已发送，请查收短信。",
+          smsSendFailed: "无法发送短信验证码。",
+          signedOut: "已退出登录，当前标签页的 ASFC 会话已清除。",
+          sessionExpired: "ASFC 会话已过期，请重新登录。",
+          notSignedIn: "请先登录 ASFC 账户。",
+          connectionFailed: "无法连接，请检查网络后重试。",
+          tooManyRequests: "请求过于频繁，请稍后重试。",
+          requestFailed: "请求失败（{{status}}）。",
+          reloadDone: "账户数据已重新加载。",
+          confirmReload: "重新加载会覆盖表单中尚未保存的修改，是否继续？",
+          loadWarning: "部分 ASFC 账户数据未能加载，您仍可手动填写表单。"
+        }
+      };
+
+      const LANGUAGE_KEY = "parabeacon-language";
+      const SESSION_KEY = "parabeacon-asfc-session";
+      const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+      const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp", "image/gif", "image/bmp"]);
+      const DETAIL_FIELDS = ["fullName", "sex", "birthday", "country", "ethnicityCode", "credentialsNumber", "mobile", "email", "address", "area", "agencyName", "urgentContactName", "urgentContactPhone", "urgentBloodType"];
+      const DOC_KINDS = ["license", "group"];
+      const TOTAL_ITEMS = 1 + DETAIL_FIELDS.length + DOC_KINDS.length;
+      const PROFILE_PATHS = {
+        fullName: [["user", "realName"], ["user", "fullName"]],
+        birthday: [["user", "birthday"]],
+        country: [["user", "country"]],
+        ethnicityCode: [["user", "ethnicityCode"], ["user", "nation"]],
+        credentialsNumber: [["user", "credentialsNumber"], ["user", "idCard"]],
+        mobile: [["user", "mobile"]],
+        email: [["user", "email"]],
+        address: [["user", "address"]],
+        area: [["user", "area"]],
+        agencyName: [["user", "agencyName"]],
+        urgentContactName: [["user", "urgentContactName"]],
+        urgentContactPhone: [["user", "urgentContactPhone"]],
+        urgentBloodType: [["user", "urgentBloodType"]]
+      };
+
+      const storage = (() => {
+        try {
+          const candidate = window.sessionStorage;
+          const probe = "__parabeacon_asfc_probe__";
+          candidate.setItem(probe, "1");
+          candidate.removeItem(probe);
+          return candidate;
+        } catch (_) {
+          return null;
+        }
+      })();
+      let memorySession = null;
+
+      const browserLanguage = () => ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en");
+      const storedLanguage = (() => {
+        try { return window.localStorage.getItem(LANGUAGE_KEY); } catch (_) { return null; }
+      })();
+      let language = storedLanguage === "zh" || storedLanguage === "en" ? storedLanguage : browserLanguage();
+      const t = (key, values = {}) => Object.entries(values).reduce((text, [name, value]) => text.split(`{{${name}}}`).join(String(value)), (translations[language] || translations.en)[key] || key);
+      const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[character]);
+
+      const clean = (value) => {
+        if (typeof value === "string") return value.trim();
+        if (typeof value === "number" && Number.isFinite(value)) return String(value);
+        return "";
+      };
+      const parsePositiveInt = (value) => {
+        const parsed = Number.parseInt(clean(value), 10);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+      };
+      const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+
+      class APIError extends Error {
+        constructor(code, reason, message, status) {
+          super(message || reason || code || "Request failed");
+          this.name = "APIError";
+          this.code = code || "";
+          this.reason = reason || "";
+          this.status = status || 0;
+        }
+      }
+
+      const state = {
+        session: readStoredSession(),
+        loginMode: "password",
+        showPassword: false,
+        signingIn: false,
+        captchaLoading: false,
+        captchaObjectUrl: "",
+        smsLoading: false,
+        smsSeconds: 0,
+        smsTimer: null,
+        loadingApp: false,
+        loadsInitialized: false,
+        profile: null,
+        application: null,
+        profileFailed: false,
+        certificateFailed: false,
+        coachesFailed: false,
+        coachesError: false,
+        loadWarning: false,
+        coaches: [],
+        selectedCoachId: 0,
+        selectedCoachName: "",
+        submitting: false,
+        dirty: false,
+        form: {
+          record: newRecord()
+        },
+        docs: {
+          license: emptyDoc(),
+          group: emptyDoc()
+        }
+      };
+
+      function newRecord() {
+        return { id: 0, licenseNo: "", auditTime: "", licenseValidStart: "", licenseValidEnd: "", areaCode: "", credentialsType: "ID_CARD" };
+      }
+      function emptyDoc() {
+        return { url: "", previewUrl: "", uploading: false, localUrl: "", error: "" };
+      }
+      function readStoredSession() {
+        if (storage) {
+          try {
+            const raw = storage.getItem(SESSION_KEY);
+            if (!raw) return null;
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed.token === "string" && parsed.token.trim()) {
+              return { token: parsed.token.trim(), username: typeof parsed.username === "string" ? parsed.username : "" };
+            }
+          } catch (_) {}
+        }
+        return memorySession;
+      }
+      function writeStoredSession(session) {
+        memorySession = session;
+        if (storage) {
+          try { storage.setItem(SESSION_KEY, JSON.stringify(session)); } catch (_) {}
+        }
+      }
+      function clearStoredSession() {
+        memorySession = null;
+        if (storage) {
+          try { storage.removeItem(SESSION_KEY); } catch (_) {}
+        }
+      }
+
+      const fieldInput = (name) => document.querySelector(`#application-form [name="${name}"]`);
+      const fieldValue = (name) => {
+        const input = fieldInput(name);
+        return input ? String(input.value || "").trim() : "";
+      };
+
+      function profilePath(profile, path) {
+        let current = profile;
+        for (const part of path) {
+          if (!current || typeof current !== "object" || Array.isArray(current)) return "";
+          current = current[part];
+        }
+        return clean(current);
+      }
+      function valueFrom(profile, application, key, profilePaths = []) {
+        const app = application && typeof application === "object" && !Array.isArray(application) ? application : {};
+        const appValue = hasOwn(app, key) ? clean(app[key]) : "";
+        if (appValue) return appValue;
+        for (const path of profilePaths) {
+          const value = profilePath(profile, path);
+          if (value) return value;
+        }
+        return "";
+      }
+      function safeImageRef(value) {
+        const raw = clean(value);
+        if (!raw) return "";
+        if (raw.startsWith("/")) {
+          if (raw.startsWith("//") || raw.includes("\\")) return "";
+          try {
+            const url = new URL(raw, "https://upload.57fly.com");
+            if (url.origin !== "https://upload.57fly.com") return "";
+            return raw;
+          } catch (_) { return ""; }
+        }
+        try {
+          const url = new URL(raw);
+          if (url.protocol === "https:" && url.hostname === "upload.57fly.com" && !url.username && !url.password && !url.port) return url.href;
+        } catch (_) {}
+        return "";
+      }
+      function previewForRef(ref) {
+        if (!ref) return "";
+        return ref.startsWith("/") ? `https://upload.57fly.com${ref}` : ref;
+      }
+      function safePreviewURL(value) {
+        const raw = clean(value);
+        if (!raw) return "";
+        if (raw.startsWith("/")) {
+          const ref = safeImageRef(raw);
+          return ref ? previewForRef(ref) : "";
+        }
+        return safeImageRef(raw);
+      }
+      function certificateState(application) {
+        if (!application) return "none";
+        const status = clean(application.auditStatus).toUpperCase();
+        if (status === "ADOPT") return "issued";
+        if (status === "REJECT" || status === "REFUSE") return "rejected";
+        return "pending";
+      }
+
+      async function api(path, options = {}) {
+        const headers = new Headers(options.headers || {});
+        headers.set("Accept", "application/json");
+        if (options.token) headers.set("X-ASFC-Token", options.token);
+        let response;
+        try {
+          response = await fetch(path, { method: options.method || "GET", headers, body: options.body, cache: "no-store" });
+        } catch (_) {
+          throw new APIError("unavailable", "", t("connectionFailed"), 0);
+        }
+        let body = {};
+        const contentType = response.headers.get("Content-Type") || "";
+        if (contentType.toLowerCase().includes("application/json")) {
+          try { body = await response.json(); } catch (_) { body = {}; }
+        }
+        if (!response.ok) {
+          let code = typeof body.code === "string" ? body.code : "";
+          if (response.status === 429 && !code) code = "rate_limited";
+          const reason = typeof body.reason === "string" ? body.reason : "";
+          const message = typeof body.error === "string" && body.error ? body.error : t("requestFailed", { status: response.status });
+          throw new APIError(code, reason, message, response.status);
+        }
+        return body && typeof body === "object" ? body : {};
+      }
+
+      async function fetchCaptchaBlob(mobile) {
+        let response;
+        try {
+          response = await fetch(`/api/v1/asfc/captcha?mobile=${encodeURIComponent(mobile)}`, { headers: { "Accept": "image/*, application/json" }, cache: "no-store" });
+        } catch (_) {
+          throw new APIError("unavailable", "", t("connectionFailed"), 0);
+        }
+        if (!response.ok) {
+          let body = {};
+          try { body = await response.json(); } catch (_) {}
+          let code = typeof body.code === "string" ? body.code : "";
+          if (response.status === 429 && !code) code = "rate_limited";
+          throw new APIError(code, typeof body.reason === "string" ? body.reason : "", typeof body.error === "string" && body.error ? body.error : t("captchaLoadFailed"), response.status);
+        }
+        const blob = await response.blob();
+        if (!blob.size || !(blob.type || "").toLowerCase().startsWith("image/")) {
+          throw new APIError("captcha_failed", "", t("captchaLoadFailed"), 502);
+        }
+        return blob;
+      }
+
+      function messageFor(error, fallbackKey) {
+        if (!error) return t(fallbackKey);
+        const direct = {
+          session_expired: "sessionExpired",
+          session_required: "notSignedIn",
+          credentials_required: "credentialsRequired",
+          mobile_required: "mobileRequired",
+          captcha_required: "captchaRequired",
+          fields_required: "fieldsRequired",
+          image_too_large: "imageTooLarge",
+          image_invalid: "imageInvalid",
+          image_upload_failed: "uploadFailed",
+          unavailable: "connectionFailed",
+          rate_limited: "tooManyRequests",
+          invalid_request: "invalidRequest"
+        };
+        const reasonFirst = error.code === "upstream_rejected" || error.code === "captcha_failed" || error.code === "image_upload_failed";
+        if (reasonFirst && error.reason) return error.reason;
+        if (hasOwn(direct, error.code)) return t(direct[error.code]);
+        return error.reason || error.message || t(fallbackKey);
+      }
+
+      function setNotice(element, message, kind = "info") {
+        if (!message) {
+          element.textContent = "";
+          element.className = "notice";
+          return;
+        }
+        element.textContent = message;
+        element.className = `notice show ${kind}`;
+      }
+      const clearLoginNotice = () => setNotice($("login-notice"), "");
+      const setLoginNotice = (value, kind = "info", raw = false) => setNotice($("login-notice"), raw ? value : t(value), kind);
+      const clearFormNotice = () => setNotice($("form-notice"), "");
+      const setFormNotice = (value, kind = "info", raw = false) => setNotice($("form-notice"), raw ? value : t(value), kind);
+
+      function setFieldError(input, message) {
+        if (!input) return;
+        const wrapper = input.closest(".field");
+        if (!wrapper) return;
+        wrapper.classList.toggle("invalid", Boolean(message));
+        const error = wrapper.querySelector(".field-error");
+        if (error) error.textContent = message || "";
+      }
+
+      function setDocument(kind, ref) {
+        const doc = state.docs[kind];
+        if (doc.localUrl) {
+          URL.revokeObjectURL(doc.localUrl);
+          doc.localUrl = "";
+        }
+        doc.url = ref || "";
+        doc.previewUrl = ref ? previewForRef(ref) : "";
+        doc.uploading = false;
+        doc.error = "";
+      }
+
+      function fillForm(profile, application) {
+        const app = application && typeof application === "object" && !Array.isArray(application) ? application : {};
+        for (const name of Object.keys(PROFILE_PATHS)) {
+          const input = fieldInput(name);
+          if (!input) continue;
+          input.value = valueFrom(profile, app, name, PROFILE_PATHS[name]);
+          setFieldError(input, "");
+        }
+        const sexRaw = valueFrom(profile, app, "sex", [["user", "gender"], ["user", "sex"]]);
+        const normalizedSex = sexRaw.toUpperCase();
+        const sexInput = fieldInput("sex");
+        if (sexInput) {
+          sexInput.value = normalizedSex === "WOMAN" || sexRaw === "女" ? "WOMAN" : "MAN";
+          setFieldError(sexInput, "");
+        }
+        setDocument("license", safeImageRef(clean(app.licensePhoto)));
+        setDocument("group", safeImageRef(clean(app.groupPhoto)));
+        state.form.record = {
+          id: parsePositiveInt(app.id),
+          licenseNo: clean(app.licenseNo),
+          auditTime: clean(app.auditTime),
+          licenseValidStart: clean(app.licenseValidStart),
+          licenseValidEnd: clean(app.licenseValidEnd),
+          areaCode: clean(app.areaCode),
+          credentialsType: clean(app.credentialsType) || "ID_CARD"
+        };
+        state.selectedCoachId = parsePositiveInt(app.coachId);
+        state.selectedCoachName = state.selectedCoachId > 0 ? clean(app.coachName) : "";
+      }
+
+      function syncRecordContext(application) {
+        if (!application || typeof application !== "object") return;
+        const current = state.form.record;
+        const id = parsePositiveInt(application.id);
+        state.form.record = {
+          id: id || current.id,
+          licenseNo: clean(application.licenseNo) || current.licenseNo,
+          auditTime: clean(application.auditTime) || current.auditTime,
+          licenseValidStart: clean(application.licenseValidStart) || current.licenseValidStart,
+          licenseValidEnd: clean(application.licenseValidEnd) || current.licenseValidEnd,
+          areaCode: clean(application.areaCode) || current.areaCode,
+          credentialsType: clean(application.credentialsType) || current.credentialsType || "ID_CARD"
+        };
+        const coachId = parsePositiveInt(application.coachId);
+        if (coachId > 0) {
+          state.selectedCoachId = coachId;
+          state.selectedCoachName = clean(application.coachName) || state.selectedCoachName;
+        }
+      }
+
+      function resetAccountState() {
+        state.profile = null;
+        state.application = null;
+        state.profileFailed = false;
+        state.certificateFailed = false;
+        state.coachesFailed = false;
+        state.coachesError = false;
+        state.loadWarning = false;
+        state.loadsInitialized = false;
+        state.coaches = [];
+        state.selectedCoachId = 0;
+        state.selectedCoachName = "";
+        state.form.record = newRecord();
+        for (const kind of DOC_KINDS) {
+          if (state.docs[kind].localUrl) URL.revokeObjectURL(state.docs[kind].localUrl);
+          state.docs[kind] = emptyDoc();
+        }
+        const form = $("application-form");
+        if (form) {
+          for (const name of DETAIL_FIELDS) {
+            const input = fieldInput(name);
+            if (!input) continue;
+            input.value = name === "sex" ? "MAN" : "";
+            setFieldError(input, "");
+          }
+        }
+      }
+
+      function revokeCaptcha() {
+        if (state.captchaObjectUrl) {
+          URL.revokeObjectURL(state.captchaObjectUrl);
+          state.captchaObjectUrl = "";
+        }
+      }
+
+      function stopSmsCountdown() {
+        if (state.smsTimer) {
+          window.clearInterval(state.smsTimer);
+          state.smsTimer = null;
+        }
+        state.smsSeconds = 0;
+      }
+      function startSmsCountdown() {
+        stopSmsCountdown();
+        state.smsSeconds = 60;
+        state.smsTimer = window.setInterval(() => {
+          state.smsSeconds -= 1;
+          if (state.smsSeconds <= 0) stopSmsCountdown();
+          renderLoginControls();
+        }, 1000);
+        renderLoginControls();
+      }
+
+      function renderLoginMode() {
+        const sms = state.loginMode === "sms";
+        $("mode-password").setAttribute("aria-pressed", String(!sms));
+        $("mode-sms").setAttribute("aria-pressed", String(sms));
+        $("password-fields").hidden = sms;
+        $("sms-fields").hidden = !sms;
+        $("username-label").textContent = t(sms ? "mobile" : "username");
+        const username = $("username");
+        username.placeholder = t(sms ? "mobilePlaceholder" : "usernamePlaceholder");
+        username.setAttribute("autocomplete", sms ? "tel" : "username");
+        username.setAttribute("inputmode", sms ? "tel" : "text");
+      }
+
+      function renderPasswordToggle() {
+        const toggle = $("password-toggle");
+        const label = t(state.showPassword ? "hidePassword" : "showPassword");
+        toggle.textContent = t(state.showPassword ? "hideShort" : "showShort");
+        toggle.setAttribute("aria-label", label);
+        toggle.title = label;
+      }
+
+      function renderCaptcha() {
+        const img = $("captcha-image");
+        const placeholder = $("captcha-placeholder");
+        const box = $("captcha-box");
+        if (state.captchaObjectUrl) {
+          if (img.getAttribute("src") !== state.captchaObjectUrl) img.src = state.captchaObjectUrl;
+          img.hidden = false;
+          placeholder.hidden = true;
+          box.classList.remove("loading");
+        } else {
+          img.hidden = true;
+          img.removeAttribute("src");
+          placeholder.hidden = false;
+          placeholder.textContent = t(state.captchaLoading ? "captchaLoading" : "captcha");
+          box.classList.toggle("loading", state.captchaLoading);
+        }
+      }
+
+      function renderLoginControls() {
+        const submit = $("login-submit");
+        submit.disabled = state.signingIn || state.smsLoading;
+        submit.innerHTML = state.signingIn
+          ? `<span class="spinner" aria-hidden="true"></span><span>${esc(t("signingIn"))}</span>`
+          : `<span>${esc(t("loginSubmit"))}</span><span aria-hidden="true">→</span>`;
+        const send = $("send-code");
+        send.disabled = state.smsLoading || state.signingIn || state.smsSeconds > 0;
+        send.textContent = state.smsLoading
+          ? t("sendingCode")
+          : state.smsSeconds > 0
+            ? t("retryIn", { seconds: state.smsSeconds })
+            : t("sendCode");
+        $("captcha-refresh").disabled = state.captchaLoading || state.signingIn;
+        $("captcha-box").disabled = state.captchaLoading || state.signingIn;
+        $("password-toggle").disabled = state.signingIn;
+      }
+
+      function renderSession() {
+        const signedIn = Boolean(state.session && state.session.token);
+        $("login-panel").hidden = signedIn;
+        $("guide-panel").hidden = signedIn;
+        $("application-panel").hidden = !signedIn;
+        if (signedIn) {
+          const name = state.session.username || "ASFC";
+          $("account-name").textContent = name;
+          $("account-avatar").textContent = (name.slice(0, 2) || "AS").toUpperCase();
+        }
+      }
+
+      function statusCard(kind, icon, title, desc, rows) {
+        const list = rows.length
+          ? `<dl class="summary-list">${rows.map(([label, value]) => `<div class="summary-row"><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join("")}</dl>`
+          : "";
+        return `<div class="status-hero"><div class="status-orb ${esc(kind)}" aria-hidden="true">${esc(icon)}</div><div><div class="status-title">${esc(title)}</div><div class="status-desc">${esc(desc)}</div></div></div>${list}`;
+      }
+
+      function renderStatus() {
+        const target = $("status-content");
+        if (!state.session) {
+          target.innerHTML = statusCard("none", "○", t("statusNoneTitle"), t("statusNoneDesc"), []);
+          return;
+        }
+        if (state.loadingApp && !state.loadsInitialized) {
+          target.innerHTML = statusCard("none", "…", t("checkingStatus"), "", []);
+          return;
+        }
+        const app = state.application;
+        if (state.certificateFailed && !app) {
+          target.innerHTML = statusCard("none", "?", t("statusErrorTitle"), t("statusErrorDesc"), []);
+          return;
+        }
+        if (!app) {
+          target.innerHTML = statusCard("none", "○", t("statusNoneTitle"), t("statusNoneDescSignedIn"), []);
+          return;
+        }
+        const certState = certificateState(app);
+        const titles = { pending: "statusPendingTitle", issued: "statusIssuedTitle", rejected: "statusRejectedTitle" };
+        const descs = { pending: "statusPendingDesc", issued: "statusIssuedDesc", rejected: "statusRejectedDesc" };
+        const icons = { pending: "◷", issued: "✓", rejected: "!" };
+        const rows = [];
+        const recordId = parsePositiveInt(app.id);
+        rows.push([t("sMode"), t(recordId > 0 ? "modeUpgrade" : "modeNew")]);
+        if (recordId > 0) rows.push([t("sApplicationId"), String(recordId)]);
+        const fullName = clean(app.fullName);
+        if (fullName) rows.push([t("sName"), fullName]);
+        const licenseNo = clean(app.licenseNo);
+        if (licenseNo) rows.push([t("sLicenceNo"), licenseNo]);
+        const level = clean(app.level);
+        if (level) rows.push([t("sLevel"), level]);
+        const sportCode = clean(app.sportCode);
+        if (sportCode) rows.push([t("sSport"), sportCode]);
+        const start = clean(app.licenseValidStart) || clean(app.startTime);
+        const end = clean(app.licenseValidEnd) || clean(app.endTime);
+        if (start || end) rows.push([t("sValidity"), [start, end].filter(Boolean).join(" – ")]);
+        const area = clean(app.cityName) || clean(app.area);
+        if (area) rows.push([t("sArea"), area]);
+        target.innerHTML = statusCard(certState, icons[certState] || "◷", t(titles[certState] || "statusPendingTitle"), t(descs[certState] || "statusPendingDesc"), rows);
+      }
+
+      function renderBanner() {
+        const banner = $("existing-banner");
+        const app = state.session ? state.application : null;
+        if (!app) {
+          banner.hidden = true;
+          banner.innerHTML = "";
+          return;
+        }
+        const certState = certificateState(app);
+        const titleKey = certState === "issued" ? "bannerIssued" : certState === "rejected" ? "bannerRejected" : "bannerPending";
+        banner.innerHTML = `<div class="banner-icon" aria-hidden="true">↥</div><div><strong>${esc(t(titleKey))}</strong><p>${esc(t("bannerUpgradeCopy"))}</p></div>`;
+        banner.hidden = false;
+      }
+
+      function renderModePill() {
+        const pill = $("mode-pill");
+        const upgrading = Boolean(state.application && parsePositiveInt(state.application.id) > 0) || state.form.record.id > 0;
+        pill.textContent = t(upgrading ? "modeUpgrade" : "modeNew");
+        pill.className = `pill${upgrading ? " upgrade" : ""}`;
+      }
+
+      function coachLabel(coach) {
+        const details = [coach.agency_name, coach.level].filter(Boolean);
+        return details.length ? `${coach.name} · ${details.join(" / ")}` : coach.name;
+      }
+
+      function renderCoaches() {
+        const select = fieldInput("coach");
+        if (!select) return;
+        const selected = state.selectedCoachId > 0 ? String(state.selectedCoachId) : "0";
+        const list = state.coaches.slice();
+        if (state.selectedCoachId > 0 && !list.some((coach) => coach.id === state.selectedCoachId)) {
+          list.unshift({ id: state.selectedCoachId, name: state.selectedCoachName || `#${state.selectedCoachId}`, agency_name: "", level: "" });
+        }
+        let placeholder = t("coachPlaceholder");
+        if (state.loadingApp && !state.loadsInitialized) placeholder = t("coachesLoading");
+        else if (state.coachesError) placeholder = t("coachesPlaceholderUnavailable");
+        select.innerHTML = `<option value="0">${esc(placeholder)}</option>` + list.map((coach) => `<option value="${Number(coach.id)}">${esc(coachLabel(coach))}</option>`).join("");
+        select.value = list.some((coach) => String(coach.id) === selected) ? selected : "0";
+      }
+
+      function renderDocs() {
+        for (const kind of DOC_KINDS) {
+          const doc = state.docs[kind];
+          const zone = $(`${kind}-drop`);
+          const image = $(`${kind}-preview`);
+          const placeholder = $(`${kind}-placeholder`);
+          const action = $(`${kind}-drop-action`);
+          const progress = $(`${kind}-progress`);
+          const stateLabel = $(`${kind}-state`);
+          const errorLabel = $(`${kind}-error`);
+          const card = $(`${kind}-card`);
+          const source = doc.uploading && doc.localUrl ? doc.localUrl : doc.previewUrl;
+          const hasImage = Boolean(source);
+          if (hasImage) {
+            if (image.getAttribute("src") !== source) image.src = source;
+            image.hidden = false;
+          } else {
+            image.hidden = true;
+            image.removeAttribute("src");
+          }
+          zone.classList.toggle("has-image", hasImage);
+          zone.classList.toggle("uploading", doc.uploading);
+          zone.setAttribute("aria-label", t(kind === "license" ? "licensePhoto" : "groupPhoto"));
+          placeholder.hidden = hasImage || doc.uploading;
+          action.hidden = !hasImage || doc.uploading;
+          action.textContent = t("dropReplace");
+          progress.hidden = !doc.uploading;
+          if (doc.uploading) {
+            stateLabel.textContent = t("stateUploading");
+            stateLabel.className = "upload-state busy";
+          } else if (doc.url) {
+            stateLabel.textContent = t("stateUploaded");
+            stateLabel.className = "upload-state ok";
+          } else if (doc.error) {
+            stateLabel.textContent = t("stateError");
+            stateLabel.className = "upload-state err";
+          } else {
+            stateLabel.textContent = t("stateRequired");
+            stateLabel.className = "upload-state";
+          }
+          card.classList.toggle("invalid", !doc.url && Boolean(doc.error));
+          errorLabel.textContent = doc.error || "";
+          errorLabel.classList.toggle("show", Boolean(doc.error));
+        }
+      }
+
+      function renderReadiness() {
+        const signedIn = Boolean(state.session && state.session.token);
+        const detailDone = DETAIL_FIELDS.filter((name) => fieldValue(name) !== "").length;
+        const docsDone = DOC_KINDS.filter((kind) => Boolean(state.docs[kind].url)).length;
+        const done = (signedIn ? 1 : 0) + detailDone + docsDone;
+        const percent = Math.round((done / TOTAL_ITEMS) * 100);
+        $("ready-percent").textContent = `${percent}%`;
+        $("ready-count").textContent = t("readyOf", { done, total: TOTAL_ITEMS });
+        $("ready-bar").style.width = `${percent}%`;
+        const account = $("ready-account");
+        account.textContent = t(signedIn ? "readyConnected" : "readyNotConnected");
+        account.className = signedIn ? "ok" : "";
+        const details = $("ready-details");
+        details.textContent = t("readyCount", { done: detailDone, total: DETAIL_FIELDS.length });
+        details.className = detailDone === DETAIL_FIELDS.length ? "ok" : "";
+        const docs = $("ready-docs");
+        docs.textContent = t("readyCount", { done: docsDone, total: DOC_KINDS.length });
+        docs.className = docsDone === DOC_KINDS.length ? "ok" : "";
+      }
+
+      function renderControls() {
+        const uploading = DOC_KINDS.some((kind) => state.docs[kind].uploading);
+        const disabled = !state.session || state.loadingApp || state.submitting;
+        $("form-fields").disabled = disabled;
+        $("load-bar").hidden = !(state.loadingApp && state.session);
+        $("loading-note").hidden = !(state.loadingApp && state.session);
+        $("reload-button").disabled = !state.session || state.loadingApp || state.submitting || uploading;
+        $("signout-button").disabled = !state.session || state.submitting || uploading;
+        const submit = $("submit-button");
+        submit.disabled = disabled || uploading;
+        const upgrading = state.form.record.id > 0;
+        submit.innerHTML = state.submitting
+          ? `<span class="spinner" aria-hidden="true"></span><span>${esc(t("submitting"))}</span>`
+          : `<span>${esc(t(upgrading ? "submitUpgrade" : "submitApplication"))}</span><span aria-hidden="true">↗</span>`;
+        $("submit-hint").textContent = t(uploading ? "uploadWait" : "submitHint");
+        for (const kind of DOC_KINDS) {
+          const zone = $(`${kind}-drop`);
+          zone.setAttribute("aria-disabled", disabled || state.docs[kind].uploading ? "true" : "false");
+          zone.tabIndex = disabled ? -1 : 0;
+        }
+      }
+
+      function updateReadinessOnly() {
+        renderReadiness();
+      }
+
+      function renderAll() {
+        renderSession();
+        renderLoginMode();
+        renderPasswordToggle();
+        renderCaptcha();
+        renderLoginControls();
+        renderStatus();
+        renderBanner();
+        renderModePill();
+        renderCoaches();
+        renderDocs();
+        renderReadiness();
+        renderControls();
+      }
+
+      function applyLanguage() {
+        document.documentElement.lang = language;
+        document.title = t("pageTitle");
+        document.querySelectorAll("[data-i18n]").forEach((element) => { element.textContent = t(element.dataset.i18n); });
+        document.querySelectorAll("[data-i18n-placeholder]").forEach((element) => { element.placeholder = t(element.dataset.i18nPlaceholder); });
+        document.querySelectorAll("[data-i18n-aria-label]").forEach((element) => { element.setAttribute("aria-label", t(element.dataset.i18nAriaLabel)); });
+        document.querySelectorAll("[data-i18n-title]").forEach((element) => { element.title = t(element.dataset.i18nTitle); });
+        $("language-toggle").textContent = language === "en" ? "中文" : "English";
+        $("language-toggle").setAttribute("aria-label", t("switchLanguage"));
+        renderAll();
+      }
+
+      function switchLoginMode(mode) {
+        if (state.signingIn) return;
+        const next = mode === "sms" ? "sms" : "password";
+        if (next === state.loginMode) return;
+        state.loginMode = next;
+        clearLoginNotice();
+        renderLoginMode();
+        renderLoginControls();
+        renderCaptcha();
+        if (next === "sms" && ($("username").value || "").trim() && !state.captchaObjectUrl && !state.captchaLoading) {
+          loadCaptcha();
+        }
+      }
+
+      function togglePassword() {
+        state.showPassword = !state.showPassword;
+        $("password").type = state.showPassword ? "text" : "password";
+        renderPasswordToggle();
+      }
+
+      async function loadCaptcha() {
+        if (state.captchaLoading || state.signingIn) return;
+        const mobile = ($("username").value || "").trim();
+        if (!mobile) {
+          setLoginNotice("mobileRequired", "error");
+          $("username").focus();
+          return;
+        }
+        state.captchaLoading = true;
+        revokeCaptcha();
+        renderCaptcha();
+        renderLoginControls();
+        try {
+          const blob = await fetchCaptchaBlob(mobile);
+          if (($("username").value || "").trim() !== mobile) return;
+          state.captchaObjectUrl = URL.createObjectURL(blob);
+        } catch (error) {
+          if (($("username").value || "").trim() === mobile) {
+            setLoginNotice(messageFor(error, "captchaLoadFailed"), "error", true);
+          }
+        } finally {
+          state.captchaLoading = false;
+          renderCaptcha();
+          renderLoginControls();
+        }
+      }
+
+      async function sendSmsCode() {
+        if (state.smsLoading || state.signingIn || state.smsSeconds > 0) return;
+        clearLoginNotice();
+        const mobile = ($("username").value || "").trim();
+        const captcha = ($("captcha-code").value || "").trim();
+        if (!mobile) {
+          setLoginNotice("mobileRequired", "error");
+          $("username").focus();
+          return;
+        }
+        if (!captcha) {
+          setLoginNotice("captchaRequired", "error");
+          $("captcha-code").focus();
+          return;
+        }
+        state.smsLoading = true;
+        renderLoginControls();
+        try {
+          await api("/api/v1/asfc/sms-code", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mobile, captcha })
+          });
+          setLoginNotice("smsSent", "success");
+          startSmsCountdown();
+        } catch (error) {
+          setLoginNotice(messageFor(error, "smsSendFailed"), "error", true);
+        } finally {
+          state.smsLoading = false;
+          renderLoginControls();
+        }
+      }
+
+      function stopAllLoadingState() {
+        state.loadingApp = false;
+        state.submitting = false;
+        state.signingIn = false;
+        state.smsLoading = false;
+        state.captchaLoading = false;
+      }
+
+      function endSession(noticeKey, kind = "info") {
+        clearStoredSession();
+        stopSmsCountdown();
+        state.session = null;
+        stopAllLoadingState();
+        revokeCaptcha();
+        resetAccountState();
+        state.dirty = false;
+        $("password").value = "";
+        $("sms-code").value = "";
+        $("captcha-code").value = "";
+        state.showPassword = false;
+        $("password").type = "password";
+        clearFormNotice();
+        clearLoginNotice();
+        renderAll();
+        if (noticeKey) setLoginNotice(noticeKey, kind);
+      }
+
+      function handleSessionExpired() {
+        endSession("sessionExpired", "error");
+      }
+
+      async function loadAccountData({ prefill = false } = {}) {
+        const session = state.session;
+        if (!session) return null;
+        const token = session.token;
+        state.loadingApp = true;
+        state.profileFailed = false;
+        state.certificateFailed = false;
+        state.coachesFailed = false;
+        state.coachesError = false;
+        state.loadWarning = false;
+        renderAll();
+        const [profileRes, certificateRes, coachRes] = await Promise.allSettled([
+          api("/api/v1/asfc/profile", { token }),
+          api("/api/v1/asfc/certificate", { token }),
+          api("/api/v1/asfc/coaches", { token })
+        ]);
+        if (!state.session || state.session.token !== token) return null;
+        const rejected = [profileRes, certificateRes, coachRes]
+          .filter((result) => result.status === "rejected")
+          .map((result) => result.reason || {});
+        if (rejected.some((error) => error.code === "session_expired" || error.code === "session_required" || error.status === 401)) {
+          handleSessionExpired();
+          return null;
+        }
+        if (profileRes.status === "fulfilled") state.profile = profileRes.value.profile || null;
+        if (certificateRes.status === "fulfilled") state.application = certificateRes.value.application || null;
+        state.coaches = coachRes.status === "fulfilled" && Array.isArray(coachRes.value.coaches) ? coachRes.value.coaches : [];
+        state.profileFailed = profileRes.status === "rejected";
+        state.certificateFailed = certificateRes.status === "rejected";
+        state.coachesFailed = coachRes.status === "rejected";
+        state.coachesError = state.coachesFailed;
+        state.loadWarning = state.profileFailed || state.certificateFailed || state.coachesFailed;
+        if (prefill) {
+          fillForm(state.profile, state.application);
+          state.dirty = false;
+        }
+        state.loadingApp = false;
+        state.loadsInitialized = true;
+        renderAll();
+        return { warning: state.loadWarning };
+      }
+
+      async function handleLogin(event) {
+        if (event) event.preventDefault();
+        if (state.signingIn) return;
+        clearLoginNotice();
+        const username = ($("username").value || "").trim();
+        if (!username) {
+          setLoginNotice(state.loginMode === "sms" ? "mobileRequired" : "credentialsRequired", "error");
+          $("username").focus();
+          return;
+        }
+        let payload;
+        if (state.loginMode === "sms") {
+          const code = ($("sms-code").value || "").trim();
+          if (!code) {
+            setLoginNotice("smsCodeRequired", "error");
+            $("sms-code").focus();
+            return;
+          }
+          payload = { username, code };
+        } else {
+          const password = $("password").value;
+          if (!password) {
+            setLoginNotice("credentialsRequired", "error");
+            $("password").focus();
+            return;
+          }
+          payload = { username, password };
+        }
+        state.signingIn = true;
+        renderLoginControls();
+        try {
+          const body = await api("/api/v1/asfc/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          if (!body || typeof body.token !== "string" || !body.token.trim()) {
+            throw new APIError("bad_response", "", t("loginFailed"), 502);
+          }
+          state.signingIn = false;
+          state.session = {
+            token: body.token.trim(),
+            username: typeof body.username === "string" && body.username.trim() ? body.username.trim() : username
+          };
+          writeStoredSession(state.session);
+          stopSmsCountdown();
+          revokeCaptcha();
+          state.smsLoading = false;
+          state.captchaLoading = false;
+          $("password").value = "";
+          $("sms-code").value = "";
+          $("captcha-code").value = "";
+          state.showPassword = false;
+          $("password").type = "password";
+          clearLoginNotice();
+          clearFormNotice();
+          resetAccountState();
+          state.loadingApp = true;
+          state.loadsInitialized = false;
+          state.dirty = false;
+          renderAll();
+          const result = await loadAccountData({ prefill: true });
+          if (result && result.warning && state.session) setFormNotice("loadWarning", "warning");
+        } catch (error) {
+          state.signingIn = false;
+          setLoginNotice(messageFor(error, "loginFailed"), "error", true);
+          renderLoginControls();
+        }
+      }
+
+      async function reloadAccountData() {
+        if (!state.session || state.loadingApp || state.submitting) return;
+        if (DOC_KINDS.some((kind) => state.docs[kind].uploading)) {
+          setFormNotice("uploadWait", "warning");
+          return;
+        }
+        if (state.dirty && !window.confirm(t("confirmReload"))) return;
+        clearFormNotice();
+        const result = await loadAccountData({ prefill: true });
+        if (!state.session || !result) return;
+        setFormNotice(result.warning ? "loadWarning" : "reloadDone", result.warning ? "warning" : "success");
+      }
+
+      async function uploadDocument(kind, file) {
+        const doc = state.docs[kind];
+        if (!state.session || state.loadingApp || state.submitting || doc.uploading || !file) return;
+        clearFormNotice();
+        doc.error = "";
+        const type = (file.type || "").toLowerCase();
+        if (file.size <= 0 || file.size > MAX_IMAGE_BYTES) {
+          doc.error = t("imageTooLarge");
+          renderDocs();
+          setFormNotice(doc.error, "error", true);
+          return;
+        }
+        if (type && !ALLOWED_IMAGE_TYPES.has(type)) {
+          doc.error = t("imageInvalid");
+          renderDocs();
+          setFormNotice(doc.error, "error", true);
+          return;
+        }
+        const token = state.session.token;
+        const localUrl = URL.createObjectURL(file);
+        doc.localUrl = localUrl;
+        doc.uploading = true;
+        doc.error = "";
+        renderAll();
+        const formData = new FormData();
+        formData.append("image", file, file.name || `${kind}.jpg`);
+        try {
+          const body = await api("/api/v1/asfc/uploads", { method: "POST", token, body: formData });
+          if (!state.session || state.session.token !== token) return;
+          const rawURL = typeof body.url === "string" ? body.url.trim() : "";
+          const previewURL = safePreviewURL(body.preview_url) || previewForRef(safeImageRef(rawURL));
+          if (!rawURL || !previewURL) throw new APIError("image_upload_failed", "", t("uploadFailed"), 502);
+          doc.url = rawURL;
+          doc.previewUrl = previewURL;
+          doc.error = "";
+          state.dirty = true;
+        } catch (error) {
+          if (!state.session || state.session.token !== token) return;
+          if (error.code === "session_expired" || error.code === "session_required" || error.status === 401) {
+            handleSessionExpired();
+            return;
+          }
+          doc.error = messageFor(error, "uploadFailed");
+          setFormNotice(doc.error, "error", true);
+        } finally {
+          if (state.session && state.session.token === token) {
+            if (doc.localUrl) {
+              URL.revokeObjectURL(doc.localUrl);
+              doc.localUrl = "";
+            }
+            doc.uploading = false;
+            renderAll();
+          }
+        }
+      }
+
+      function bindDropzone(kind) {
+        const drop = $(`${kind}-drop`);
+        const input = $(`${kind}-file`);
+        const canOpen = () => state.session && !state.loadingApp && !state.submitting && !state.docs[kind].uploading;
+        const open = () => {
+          if (!canOpen()) return;
+          input.click();
+        };
+        drop.addEventListener("click", open);
+        drop.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            open();
+          }
+        });
+        input.addEventListener("change", () => {
+          const file = input.files && input.files[0];
+          input.value = "";
+          if (file) uploadDocument(kind, file);
+        });
+        for (const eventName of ["dragenter", "dragover"]) {
+          drop.addEventListener(eventName, (event) => {
+            event.preventDefault();
+            if (!canOpen()) return;
+            drop.classList.add("dragging");
+          });
+        }
+        drop.addEventListener("dragleave", (event) => {
+          if (!drop.contains(event.relatedTarget)) drop.classList.remove("dragging");
+        });
+        drop.addEventListener("drop", (event) => {
+          event.preventDefault();
+          drop.classList.remove("dragging");
+          if (!canOpen()) return;
+          const file = event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0];
+          if (file) uploadDocument(kind, file);
+        });
+      }
+
+      async function syncCertificateAfterSubmit() {
+        const token = state.session ? state.session.token : "";
+        if (!token) return false;
+        try {
+          const body = await api("/api/v1/asfc/certificate", { token });
+          if (!state.session || state.session.token !== token) return false;
+          if (body.application && typeof body.application === "object") {
+            state.application = body.application;
+            syncRecordContext(body.application);
+          }
+          return true;
+        } catch (error) {
+          if (error.code === "session_expired" || error.code === "session_required" || error.status === 401) {
+            handleSessionExpired();
+          }
+          return false;
+        }
+      }
+
+      async function submitApplication() {
+        if (!state.session || state.submitting || state.loadingApp) return;
+        clearFormNotice();
+        if (DOC_KINDS.some((kind) => state.docs[kind].uploading)) {
+          setFormNotice("uploadWait", "warning");
+          return;
+        }
+        let firstInvalid = null;
+        let valid = true;
+        for (const name of DETAIL_FIELDS) {
+          const input = fieldInput(name);
+          if (!input) continue;
+          if (!String(input.value || "").trim()) {
+            setFieldError(input, t("required"));
+            valid = false;
+            if (!firstInvalid) firstInvalid = input;
+          } else {
+            setFieldError(input, "");
+          }
+        }
+        let photosOk = true;
+        for (const kind of DOC_KINDS) {
+          if (!state.docs[kind].url) {
+            state.docs[kind].error = t("photoRequiredShort");
+            photosOk = false;
+          }
+        }
+        renderDocs();
+        if (!valid || !photosOk) {
+          setFormNotice(!photosOk ? "photosRequired" : "completeRequired", "error");
+          if (firstInvalid) firstInvalid.focus();
+          else {
+            const target = $("license-drop");
+            target.scrollIntoView({ behavior: "smooth", block: "center" });
+            target.focus({ preventScroll: true });
+          }
+          return;
+        }
+        const payload = {
+          parasailLicenseId: state.form.record.id || 0,
+          licensePhoto: state.docs.license.url,
+          fullName: fieldValue("fullName"),
+          sex: fieldValue("sex"),
+          birthday: fieldValue("birthday"),
+          country: fieldValue("country"),
+          ethnicityCode: fieldValue("ethnicityCode"),
+          licenseNo: state.form.record.licenseNo || "",
+          auditTime: state.form.record.auditTime || "",
+          licenseValidStart: state.form.record.licenseValidStart || "",
+          licenseValidEnd: state.form.record.licenseValidEnd || "",
+          credentialsType: state.form.record.credentialsType || "ID_CARD",
+          credentialsNumber: fieldValue("credentialsNumber"),
+          mobile: fieldValue("mobile"),
+          email: fieldValue("email"),
+          address: fieldValue("address"),
+          areaCode: state.form.record.areaCode || "",
+          area: fieldValue("area"),
+          agencyName: fieldValue("agencyName"),
+          coachId: state.selectedCoachId || 0,
+          groupPhoto: state.docs.group.url,
+          urgentContactName: fieldValue("urgentContactName"),
+          urgentContactPhone: fieldValue("urgentContactPhone"),
+          urgentBloodType: fieldValue("urgentBloodType")
+        };
+        state.submitting = true;
+        renderAll();
+        try {
+          await api("/api/v1/asfc/certificate", {
+            method: "POST",
+            token: state.session.token,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+        } catch (error) {
+          state.submitting = false;
+          if (error.code === "session_expired" || error.code === "session_required" || error.status === 401) {
+            handleSessionExpired();
+            return;
+          }
+          renderAll();
+          setFormNotice(messageFor(error, "applyFailed"), "error", true);
+          return;
+        }
+        state.submitting = false;
+        state.dirty = false;
+        const synced = await syncCertificateAfterSubmit();
+        if (!state.session) return;
+        renderAll();
+        setFormNotice(synced ? "submitSuccess" : "submitPartial", synced ? "success" : "warning");
+        $("form-notice").scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+
+      function bindEvents() {
+        $("language-toggle").addEventListener("click", () => {
+          language = language === "en" ? "zh" : "en";
+          try { window.localStorage.setItem(LANGUAGE_KEY, language); } catch (_) {}
+          applyLanguage();
+        });
+        $("mode-password").addEventListener("click", () => switchLoginMode("password"));
+        $("mode-sms").addEventListener("click", () => switchLoginMode("sms"));
+        $("login-form").addEventListener("submit", handleLogin);
+        $("password-toggle").addEventListener("click", togglePassword);
+        $("captcha-box").addEventListener("click", loadCaptcha);
+        $("captcha-refresh").addEventListener("click", loadCaptcha);
+        $("send-code").addEventListener("click", sendSmsCode);
+        $("username").addEventListener("input", () => {
+          clearLoginNotice();
+          if (state.loginMode === "sms" && state.captchaObjectUrl) {
+            revokeCaptcha();
+            renderCaptcha();
+          }
+        });
+        for (const id of ["password", "sms-code", "captcha-code"]) {
+          $(id).addEventListener("input", clearLoginNotice);
+        }
+        $("application-form").addEventListener("submit", (event) => {
+          event.preventDefault();
+          submitApplication();
+        });
+        $("reload-button").addEventListener("click", reloadAccountData);
+        $("signout-button").addEventListener("click", () => endSession("signedOut", "info"));
+        for (const name of DETAIL_FIELDS) {
+          const input = fieldInput(name);
+          if (!input) continue;
+          const onEdit = () => {
+            setFieldError(input, "");
+            state.dirty = true;
+            updateReadinessOnly();
+          };
+          input.addEventListener("input", onEdit);
+          input.addEventListener("change", onEdit);
+        }
+        fieldInput("coach").addEventListener("change", () => {
+          const select = fieldInput("coach");
+          state.selectedCoachId = parsePositiveInt(select.value);
+          const coach = state.coaches.find((entry) => entry.id === state.selectedCoachId);
+          state.selectedCoachName = coach ? coach.name : "";
+          state.dirty = true;
+        });
+        bindDropzone("license");
+        bindDropzone("group");
+      }
+
+      function init() {
+        bindEvents();
+        if (state.session) {
+          state.loadingApp = true;
+          state.loadsInitialized = false;
+        }
+        applyLanguage();
+        if (state.session) {
+          loadAccountData({ prefill: true }).then((result) => {
+            if (result && result.warning && state.session) setFormNotice("loadWarning", "warning");
+          });
+        }
+      }
+
+      document.addEventListener("DOMContentLoaded", init);
+    })();
+  </script>
+</body>
+</html>

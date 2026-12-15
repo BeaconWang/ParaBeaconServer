@@ -22,6 +22,7 @@ func newHardenedEngine() *gin.Engine {
 		c.Status(http.StatusOK)
 	}
 	engine.POST("/api/v1/admin/airspace", readBody)
+	engine.POST("/api/v1/asfc/uploads", readBody)
 	engine.POST("/api/v1/admin/app/releases", readBody)
 	engine.POST("/api/v1/files", readBody)
 	engine.POST("/api/v1/user/profile-image", readBody)
@@ -38,7 +39,7 @@ func TestHTTPHardeningAllowsLargeAirspaceUpload(t *testing.T) {
 	engine := newHardenedEngine()
 	body := bytes.Repeat([]byte("A"), 2<<20)
 
-	for _, path := range []string{"/api/v1/admin/airspace", "/api/v1/admin/app/releases", "/api/v1/files"} {
+	for _, path := range []string{"/api/v1/admin/airspace", "/api/v1/admin/app/releases", "/api/v1/files", "/api/v1/asfc/uploads"} {
 		request := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
 		response := httptest.NewRecorder()
 		engine.ServeHTTP(response, request)

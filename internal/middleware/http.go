@@ -17,6 +17,7 @@ func allowsLargeBody(method, path string) bool {
 		switch path {
 		case "/api/v1/admin/app/releases",
 			"/api/v1/admin/airspace",
+			"/api/v1/asfc/uploads",
 			"/api/v1/chat/media",
 			"/api/v1/files",
 			"/api/v1/user/profile-image",

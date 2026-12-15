@@ -5,7 +5,7 @@ import (
 	"net/http"
 )
 
-//go:embed airspace.html auth.js clients.html files.html groups.html home.html i18n.js index.html live.html
+//go:embed airspace.html auth.js certificate.html clients.html files.html groups.html home.html i18n.js index.html live.html
 var files embed.FS
 
 func pageHandler(filename string) http.Handler {
@@ -18,6 +18,9 @@ func pageHandler(filename string) http.Handler {
 		}
 		if filename == "home.html" || filename == "index.html" || filename == "clients.html" || filename == "groups.html" || filename == "files.html" || filename == "airspace.html" {
 			w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")
+		}
+		if filename == "certificate.html" {
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://upload.57fly.com; connect-src 'self'; font-src 'self'; frame-ancestors 'none'")
 		}
 		content, err := files.ReadFile(filename)
 		if err != nil {
@@ -55,6 +58,10 @@ func FilesHandler() http.Handler {
 
 func AirspaceHandler() http.Handler {
 	return pageHandler("airspace.html")
+}
+
+func CertificateHandler() http.Handler {
+	return pageHandler("certificate.html")
 }
 
 func scriptHandler(filename string) http.Handler {
