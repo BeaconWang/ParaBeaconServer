@@ -58,6 +58,7 @@ type DashboardLayoutSummary struct {
 	IsMine     bool      `json:"is_mine"`
 	LikeCount  int64     `json:"like_count"`
 	LikedByMe  bool      `json:"liked_by_me"`
+	ApplyCount int64     `json:"apply_count"`
 	GridSize   float64   `json:"grid_size"`
 	PageCount  int       `json:"page_count"`
 	PageTitles []string  `json:"page_titles"`
@@ -91,6 +92,7 @@ type DashboardLayoutRepository interface {
 	Unlike(ctx context.Context, userID, ownerUserID uuid.UUID, clientID string) error
 	DeleteLikes(ctx context.Context, ownerUserID uuid.UUID, clientID string) error
 	LikeStats(ctx context.Context, userID, ownerUserID uuid.UUID, clientID string) (int64, bool, error)
+	IncrementApply(ctx context.Context, ownerUserID uuid.UUID, clientID string) error
 }
 
 type DashboardLayoutService struct {
@@ -223,6 +225,43 @@ func (s *DashboardLayoutService) SetLike(ctx context.Context, userID uuid.UUID, 
 	return &summary, nil
 }
 
+// IncrementApply records that the layout was applied to a dashboard and
+// returns the updated summary with the new apply count. [owner] names the
+// account that published the layout; omit it for the caller's own layouts.
+// A signed-out caller must address the layout by its owner's username. Returns
+// nil when the layout does not exist.
+func (s *DashboardLayoutService) IncrementApply(ctx context.Context, userID uuid.UUID, clientID, owner string) (*DashboardLayoutSummary, error) {
+	if !validDashboardLayoutID(clientID) || (userID == uuid.Nil && owner == "") {
+		return nil, ErrInvalidDashboardLayout
+	}
+	layout, err := s.lookupLayout(ctx, userID, clientID, owner)
+	if err != nil {
+		return nil, err
+	}
+	if layout == nil {
+		return nil, nil
+	}
+	if err := s.layouts.IncrementApply(ctx, layout.UserID, layout.ClientID); err != nil {
+		return nil, err
+	}
+	layout.ApplyCount++
+	likeCount, likedByMe, err := s.layouts.LikeStats(
+		ctx,
+		userID,
+		layout.UserID,
+		layout.ClientID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	summary := summarizeDashboardLayout(*layout)
+	summary.Owner = owner
+	summary.IsMine = userID != uuid.Nil && layout.UserID == userID
+	summary.LikeCount = likeCount
+	summary.LikedByMe = likedByMe
+	return &summary, nil
+}
+
 // lookupLayout resolves a layout by the caller's own account or by the
 // [owner] username of the pilot who published it.
 func (s *DashboardLayoutService) lookupLayout(ctx context.Context, userID uuid.UUID, clientID, owner string) (*model.DashboardLayout, error) {
@@ -287,6 +326,7 @@ func (s *DashboardLayoutService) Save(ctx context.Context, userID uuid.UUID, cli
 	}
 	if existing != nil {
 		layout.CreatedAt = existing.CreatedAt
+		layout.ApplyCount = existing.ApplyCount
 	} else {
 		layout.CreatedAt = timestamp
 	}
@@ -309,6 +349,7 @@ func (s *DashboardLayoutService) Save(ctx context.Context, userID uuid.UUID, cli
 		IsMine:     true,
 		LikeCount:  likeCount,
 		LikedByMe:  likedByMe,
+		ApplyCount: layout.ApplyCount,
 		GridSize:   gridSize,
 		PageCount:  len(pageTitles),
 		PageTitles: pageTitles,
@@ -374,6 +415,7 @@ func summarizeDashboardLayout(layout model.DashboardLayout) DashboardLayoutSumma
 	summary := DashboardLayoutSummary{
 		ID:         layout.ClientID,
 		Name:       layout.Name,
+		ApplyCount: layout.ApplyCount,
 		CreatedAt:  layout.CreatedAt,
 		UpdatedAt:  layout.UpdatedAt,
 		PageTitles: []string{},

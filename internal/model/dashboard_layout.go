@@ -16,12 +16,13 @@ import (
 // any server-side transformation. Page metadata (count/titles) is derived from
 // the bundle on read instead of being duplicated in a column.
 type DashboardLayout struct {
-	UserID    uuid.UUID `gorm:"type:uuid;primaryKey" json:"-"`
-	ClientID  string    `gorm:"size:64;primaryKey" json:"id"`
-	Name      string    `gorm:"size:60;not null" json:"name"`
-	Bundle    string    `gorm:"type:text;not null" json:"-"`
-	CreatedAt time.Time `gorm:"not null;autoCreateTime:false" json:"created_at"`
-	UpdatedAt time.Time `gorm:"not null;autoUpdateTime" json:"updated_at"`
+	UserID     uuid.UUID `gorm:"type:uuid;primaryKey" json:"-"`
+	ClientID   string    `gorm:"size:64;primaryKey" json:"id"`
+	Name       string    `gorm:"size:60;not null" json:"name"`
+	Bundle     string    `gorm:"type:text;not null" json:"-"`
+	ApplyCount int64     `gorm:"not null;default:0" json:"-"`
+	CreatedAt  time.Time `gorm:"not null;autoCreateTime:false" json:"created_at"`
+	UpdatedAt  time.Time `gorm:"not null;autoUpdateTime" json:"updated_at"`
 }
 
 // DashboardLayoutWithOwner is a stored layout joined with the account details

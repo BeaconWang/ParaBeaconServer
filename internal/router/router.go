@@ -207,10 +207,13 @@ func New(cfg config.Config, db *gorm.DB, authService *service.AuthService, token
 		v1.POST("/asfc/uploads", middleware.NewFixedWindowLimiter(30, time.Minute, 10000).Middleware(), asfcHandler.UploadImage)
 		v1.POST("/asfc/certificate", middleware.NewFixedWindowLimiter(10, time.Minute, 10000).Middleware(), asfcHandler.ApplyCertificate)
 		// Dashboard layouts are published read-only: signed-out clients may list
-		// and download every pilot's layouts, while uploads, renames, deletes and
-		// likes stay behind authentication (see the protected routes below).
+		// and download every pilot's layouts, while uploads, renames and deletes
+		// stay behind authentication (see the protected routes below). Likes need
+		// an account; applies are recorded for signed-out readers too as long as
+		// they address the layout by its owner.
 		v1.GET("/dashboard-layouts", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), middleware.OptionalAuth(tokens, repository.NewRefreshTokenRepository(db)), dashboardLayoutHandler.List)
 		v1.GET("/dashboard-layouts/:layout_id", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), middleware.OptionalAuth(tokens, repository.NewRefreshTokenRepository(db)), dashboardLayoutHandler.Get)
+		v1.POST("/dashboard-layouts/:layout_id/apply", middleware.NewFixedWindowLimiter(60, time.Minute, 10000).Middleware(), middleware.OptionalAuth(tokens, repository.NewRefreshTokenRepository(db)), dashboardLayoutHandler.Apply)
 		protected := v1.Group("")
 		protected.Use(middleware.RequireAuth(tokens, repository.NewRefreshTokenRepository(db)))
 		protected.GET("/user/profile", userHandler.Profile)

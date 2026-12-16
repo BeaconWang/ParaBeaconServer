@@ -43,6 +43,8 @@ type DashboardLayoutRepository interface {
 	DeleteLikes(ctx context.Context, ownerUserID uuid.UUID, clientID string) error
 	// LikeStats returns the total like count and whether userID liked it.
 	LikeStats(ctx context.Context, userID, ownerUserID uuid.UUID, clientID string) (int64, bool, error)
+	// IncrementApply atomically adds one to the layout's apply count.
+	IncrementApply(ctx context.Context, ownerUserID uuid.UUID, clientID string) error
 }
 
 type GormDashboardLayoutRepository struct {
@@ -145,6 +147,13 @@ func (r *GormDashboardLayoutRepository) LikeStats(ctx context.Context, userID, o
 		return 0, false, err
 	}
 	return count, mine > 0, nil
+}
+
+func (r *GormDashboardLayoutRepository) IncrementApply(ctx context.Context, ownerUserID uuid.UUID, clientID string) error {
+	return r.db.WithContext(ctx).
+		Model(&model.DashboardLayout{}).
+		Where("user_id = ? AND client_id = ?", ownerUserID, clientID).
+		UpdateColumn("apply_count", gorm.Expr("apply_count + 1")).Error
 }
 
 func (r *GormDashboardLayoutRepository) Get(ctx context.Context, userID uuid.UUID, clientID string) (*model.DashboardLayout, error) {

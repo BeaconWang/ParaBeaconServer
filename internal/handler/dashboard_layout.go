@@ -26,6 +26,7 @@ type DashboardLayoutService interface {
 	Rename(ctx context.Context, userID uuid.UUID, clientID, name string) (*service.DashboardLayoutSummary, error)
 	Delete(ctx context.Context, userID uuid.UUID, clientID string) (bool, error)
 	SetLike(ctx context.Context, userID uuid.UUID, clientID, owner string, liked bool) (*service.DashboardLayoutSummary, error)
+	IncrementApply(ctx context.Context, userID uuid.UUID, clientID, owner string) (*service.DashboardLayoutSummary, error)
 }
 
 type DashboardLayoutHandler struct {
@@ -122,6 +123,39 @@ func (h *DashboardLayoutHandler) setLike(c *gin.Context, liked bool) {
 		c.Param("layout_id"),
 		strings.TrimSpace(c.Query("owner")),
 		liked,
+	)
+	if errors.Is(err, service.ErrInvalidDashboardLayout) {
+		respondError(c, http.StatusBadRequest, "invalid layout id")
+		return
+	}
+	if err != nil {
+		respondInternalError(c)
+		return
+	}
+	if summary == nil {
+		respondError(c, http.StatusNotFound, "layout not found")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"layout": summary})
+}
+
+// Apply records that the caller applied a published layout to their dashboard
+// and returns the updated summary with the new apply count. Pass
+// `?owner=<username>` to address another pilot's layout. Signed-out clients
+// may record applies as long as they name the layout's owner, mirroring
+// downloads.
+func (h *DashboardLayoutHandler) Apply(c *gin.Context) {
+	userID, signedIn := dashboardLayoutUserID(c)
+	owner := strings.TrimSpace(c.Query("owner"))
+	if !signedIn && owner == "" {
+		respondError(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	summary, err := h.layouts.IncrementApply(
+		c.Request.Context(),
+		userID,
+		c.Param("layout_id"),
+		owner,
 	)
 	if errors.Is(err, service.ErrInvalidDashboardLayout) {
 		respondError(c, http.StatusBadRequest, "invalid layout id")

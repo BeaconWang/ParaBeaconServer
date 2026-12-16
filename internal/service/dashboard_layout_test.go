@@ -77,6 +77,16 @@ func (r *dashboardLayoutTestRepository) LikeStats(_ context.Context, userID, _ u
 	return int64(len(likes)), likes[userID], nil
 }
 
+func (r *dashboardLayoutTestRepository) IncrementApply(_ context.Context, _ uuid.UUID, clientID string) error {
+	layout, ok := r.stored[clientID]
+	if !ok {
+		return nil
+	}
+	layout.ApplyCount++
+	r.stored[clientID] = layout
+	return nil
+}
+
 func (r *dashboardLayoutTestRepository) Get(_ context.Context, userID uuid.UUID, clientID string) (*model.DashboardLayout, error) {
 	r.userID = userID
 	layout, ok := r.stored[clientID]
@@ -498,6 +508,72 @@ func TestDashboardLayoutServiceLikesAreIdempotentAndCounted(t *testing.T) {
 		true,
 	); err != nil {
 		t.Fatalf("SetLike(missing) error = %v", err)
+	}
+}
+
+func TestDashboardLayoutServiceIncrementsApplyCount(t *testing.T) {
+	repository := newDashboardLayoutTestRepository()
+	ownerID := uuid.New()
+	repository.stored["layout_1"] = model.DashboardLayout{
+		UserID:     ownerID,
+		ClientID:   "layout_1",
+		Name:       "Popular",
+		Bundle:     string(validDashboardBundleJSON(t)),
+		ApplyCount: 2,
+	}
+	service := NewDashboardLayoutService(repository)
+	caller := uuid.New()
+
+	first, err := service.IncrementApply(
+		context.Background(),
+		caller,
+		"layout_1",
+		"cloud_nine",
+	)
+	if err != nil {
+		t.Fatalf("IncrementApply() error = %v", err)
+	}
+	if first == nil || first.ApplyCount != 3 || first.Owner != "cloud_nine" || first.IsMine {
+		t.Fatalf("after first apply = %#v", first)
+	}
+	if repository.owner != "cloud_nine" {
+		t.Fatalf("repository owner = %q", repository.owner)
+	}
+
+	// Anonymous readers can record applies when they address the owner.
+	second, err := service.IncrementApply(
+		context.Background(),
+		uuid.Nil,
+		"layout_1",
+		"cloud_nine",
+	)
+	if err != nil {
+		t.Fatalf("IncrementApply(anonymous) error = %v", err)
+	}
+	if second == nil || second.ApplyCount != 4 {
+		t.Fatalf("after second apply = %#v", second)
+	}
+	if repository.stored["layout_1"].ApplyCount != 4 {
+		t.Fatalf("stored apply count = %d, want 4", repository.stored["layout_1"].ApplyCount)
+	}
+
+	if _, err := service.IncrementApply(
+		context.Background(),
+		uuid.Nil,
+		"layout_1",
+		"",
+	); !errors.Is(err, ErrInvalidDashboardLayout) {
+		t.Fatalf("ownerless anonymous error = %v, want ErrInvalidDashboardLayout", err)
+	}
+
+	missing, err := service.IncrementApply(
+		context.Background(),
+		caller,
+		"layout_missing",
+		"",
+	)
+	if err != nil || missing != nil {
+		t.Fatalf("IncrementApply(missing) = %#v, %v", missing, err)
 	}
 }
 

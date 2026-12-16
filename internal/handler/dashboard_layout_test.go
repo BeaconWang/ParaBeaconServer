@@ -20,6 +20,7 @@ type dashboardLayoutHandlerTestService struct {
 	clientID    string
 	owner       string
 	liked       bool
+	applied     bool
 	likeCount   int64
 	likedByMe   bool
 	name        string
@@ -77,6 +78,17 @@ func (s *dashboardLayoutHandlerTestService) SetLike(_ context.Context, userID uu
 	return &summary, nil
 }
 
+func (s *dashboardLayoutHandlerTestService) IncrementApply(_ context.Context, userID uuid.UUID, clientID, owner string) (*service.DashboardLayoutSummary, error) {
+	s.userID, s.clientID, s.owner = userID, clientID, owner
+	s.applied = true
+	if s.detail == nil {
+		return nil, nil
+	}
+	summary := s.detail.DashboardLayoutSummary
+	summary.ApplyCount++
+	return &summary, nil
+}
+
 func newDashboardLayoutTestEngine(svc *dashboardLayoutHandlerTestService, userID uuid.UUID) *gin.Engine {
 	engine := gin.New()
 	layoutHandler := NewDashboardLayoutHandler(svc)
@@ -88,6 +100,7 @@ func newDashboardLayoutTestEngine(svc *dashboardLayoutHandlerTestService, userID
 	engine.DELETE("/dashboard-layouts/:layout_id", func(c *gin.Context) { bind(c); layoutHandler.Delete(c) })
 	engine.POST("/dashboard-layouts/:layout_id/like", func(c *gin.Context) { bind(c); layoutHandler.Like(c) })
 	engine.DELETE("/dashboard-layouts/:layout_id/like", func(c *gin.Context) { bind(c); layoutHandler.Unlike(c) })
+	engine.POST("/dashboard-layouts/:layout_id/apply", func(c *gin.Context) { bind(c); layoutHandler.Apply(c) })
 	return engine
 }
 
@@ -100,6 +113,7 @@ func newDashboardLayoutAnonymousTestEngine(svc *dashboardLayoutHandlerTestServic
 	engine.GET("/dashboard-layouts/:layout_id", layoutHandler.Get)
 	engine.POST("/dashboard-layouts", layoutHandler.Save)
 	engine.POST("/dashboard-layouts/:layout_id/like", layoutHandler.Like)
+	engine.POST("/dashboard-layouts/:layout_id/apply", layoutHandler.Apply)
 	return engine
 }
 
@@ -261,6 +275,85 @@ func TestDashboardLayoutAnonymousReadOnlyAccess(t *testing.T) {
 	}
 	if svc.userID != uuid.Nil || svc.owner != "cloud_nine" || svc.clientID != "layout_1" {
 		t.Fatalf("anonymous download user = %s owner = %s id = %s", svc.userID, svc.owner, svc.clientID)
+	}
+
+	// Applies are recorded for signed-out readers too, but they must name the
+	// layout's owner to address it.
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodPost, "/dashboard-layouts/layout_1/apply", nil),
+	)
+	if response.Code != http.StatusUnauthorized {
+		t.Fatalf("ownerless anonymous apply status = %d", response.Code)
+	}
+
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(
+			http.MethodPost,
+			"/dashboard-layouts/layout_1/apply?owner=cloud_nine",
+			nil,
+		),
+	)
+	if response.Code != http.StatusOK {
+		t.Fatalf("anonymous apply status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if !svc.applied || svc.userID != uuid.Nil || svc.owner != "cloud_nine" || svc.clientID != "layout_1" {
+		t.Fatalf("anonymous apply user = %s owner = %s id = %s", svc.userID, svc.owner, svc.clientID)
+	}
+}
+
+func TestDashboardLayoutApplyIncrementsCount(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	userID := uuid.New()
+	svc := &dashboardLayoutHandlerTestService{
+		detail: &service.DashboardLayoutDetail{
+			DashboardLayoutSummary: service.DashboardLayoutSummary{
+				ID:         "layout_1",
+				Name:       "Shared",
+				Owner:      "cloud_nine",
+				LikeCount:  4,
+				ApplyCount: 3,
+			},
+		},
+	}
+	engine := newDashboardLayoutTestEngine(svc, userID)
+
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(
+			http.MethodPost,
+			"/dashboard-layouts/layout_1/apply?owner=cloud_nine",
+			nil,
+		),
+	)
+	if response.Code != http.StatusOK {
+		t.Fatalf("apply status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if !svc.applied || svc.userID != userID || svc.owner != "cloud_nine" || svc.clientID != "layout_1" {
+		t.Fatalf("apply call = applied:%v user:%s owner:%s id:%s", svc.applied, svc.userID, svc.owner, svc.clientID)
+	}
+	var decoded struct {
+		Layout service.DashboardLayoutSummary `json:"layout"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &decoded); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if decoded.Layout.ApplyCount != 4 || decoded.Layout.LikeCount != 4 {
+		t.Fatalf("layout = %#v", decoded.Layout)
+	}
+
+	svc.detail = nil
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(
+		response,
+		httptest.NewRequest(http.MethodPost, "/dashboard-layouts/layout_missing/apply", nil),
+	)
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("missing apply status = %d", response.Code)
 	}
 }
 
