@@ -57,11 +57,12 @@ func NewDashboardLayoutRepository(db *gorm.DB) *GormDashboardLayoutRepository {
 
 func (r *GormDashboardLayoutRepository) List(ctx context.Context, userID uuid.UUID, published bool, query string) ([]model.DashboardLayoutWithOwner, error) {
 	records := make([]model.DashboardLayoutWithOwner, 0)
-	likeCountSQL := `(
+	likeCountExpr := `(
 		SELECT COUNT(*) FROM dashboard_layout_likes likes
 		WHERE likes.owner_user_id = dashboard_layouts.user_id
 		  AND likes.client_id = dashboard_layouts.client_id
-	) AS like_count`
+	)`
+	likeCountSQL := likeCountExpr + ` AS like_count`
 	likedByMeSQL := `EXISTS (
 		SELECT 1 FROM dashboard_layout_likes mine
 		WHERE mine.owner_user_id = dashboard_layouts.user_id
@@ -96,12 +97,16 @@ func (r *GormDashboardLayoutRepository) List(ctx context.Context, userID uuid.UU
 	}
 	// The caller's own layouts sort first so they stay pinned above other
 	// pilots' layouts even when the listing hits its row cap.
+	// Rank published layouts by score = apply_count + like_count * 10.
 	if err := statement.
 		Order(fmt.Sprintf(
 			"CASE WHEN dashboard_layouts.user_id = '%s' THEN 0 ELSE 1 END",
 			userID.String(),
 		)).
-		Order("like_count DESC").
+		Order(fmt.Sprintf(
+			"(%s * 10 + dashboard_layouts.apply_count) DESC",
+			likeCountExpr,
+		)).
 		Order("dashboard_layouts.updated_at DESC, dashboard_layouts.client_id ASC").
 		Limit(limit).
 		Find(&records).Error; err != nil {
